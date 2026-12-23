@@ -96,7 +96,7 @@ fun SignIn(app: AppState) {
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),
         Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-        Text("Repos", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        Text("UnsuckHub", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
         app.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val steps = listOf(
@@ -110,7 +110,7 @@ fun SignIn(app: AppState) {
             opened = true
             openedAt = resumed
             returned = false
-            context.browse("https://github.com/settings/tokens/new?description=Repos%20app&default_expires_at=none&scopes=${AppState.SCOPES}")
+            context.browse("https://github.com/settings/tokens/new?description=UnsuckHub&default_expires_at=none&scopes=${AppState.SCOPES}")
         }, Modifier.fillMaxWidth().height(56.dp), enabled = !busy) { Text(if (busy) "Signing in…" else "Open GitHub", style = MaterialTheme.typography.titleMedium) }
         // When GitHub first asks for the password it can drop the form and show an empty list. The second try then works.
         if (returned && !busy && error == null) Text("No token was copied. If GitHub showed an empty list, it only checked that it was you. Tap Open GitHub once more and it will make the token.")

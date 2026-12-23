@@ -17,8 +17,8 @@ android {
         applicationId = "dev.repos.client"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.6"
+        versionCode = 9
+        versionName = "1.6.1"
     }
     signingConfigs {
         create("release") {

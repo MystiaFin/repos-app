@@ -13,7 +13,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
         android:icon="@mipmap/ic_launcher"
-        android:label="Repos"
+        android:label="UnsuckHub"
         android:theme="@style/App"
         android:usesCleartextTraffic="false">
         <activity

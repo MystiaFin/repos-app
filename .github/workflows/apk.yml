@@ -56,5 +56,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-          cp app/build/outputs/apk/release/app-release.apk "repos-$version-needs-signing.apk"
-          gh release create "v$version-build${{ github.run_number }}" "repos-$version-needs-signing.apk" --target "$GITHUB_SHA" --title "Repos $version (build ${{ github.run_number }})" --prerelease --notes "Signed with a throwaway key unless the repo has the KEYSTORE secrets, so it may not install over the app on your phone."
+          cp app/build/outputs/apk/release/app-release.apk "unsuckhub-$version-needs-signing.apk"
+          gh release create "v$version-build${{ github.run_number }}" "unsuckhub-$version-needs-signing.apk" --target "$GITHUB_SHA" --title "UnsuckHub $version (build ${{ github.run_number }})" --prerelease --notes "Signed with a throwaway key unless the repo has the KEYSTORE secrets, so it may not install over the app on your phone."

@@ -49,7 +49,7 @@ class CrashLog(private val context: Context) {
     /** Where it broke. Messages are cut short because they can quote what GitHub sent. */
     private fun describe(error: Throwable): String = buildString {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        appendLine("Repos $version, Android ${Build.VERSION.RELEASE}")
+        appendLine("UnsuckHub $version, Android ${Build.VERSION.RELEASE}")
         generateSequence(error) { it.cause }.take(3).forEach { e ->
             appendLine("${e.javaClass.name}: ${e.message.orEmpty().take(120)}")
             e.stackTrace.take(12).forEach { appendLine("  $it") }
