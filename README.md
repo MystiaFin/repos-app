@@ -1,4 +1,4 @@
-100% ai generated GitHub mobile client that actually don't suck. <br />
+100% ai generated GitHub mobile client (for android specifically) that actually don't suck. <br />
 
 it actually gives you all features from the web version. <br />
 
