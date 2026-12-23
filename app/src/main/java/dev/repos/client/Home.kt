@@ -230,7 +230,7 @@ fun RepoPagesScreen(screen: RepoPages) {
 fun GistListScreen(login: String? = null) {
     val app = LocalApp.current
     val own = login == null || login == app.me
-    val address = if (own) "/gists" else path("/users/", login!!) + "/gists"
+    val address = if (own) "/gists" else path("/users/", login) + "/gists"
     val pages = keep("pages") { Pages(app) { app.api!!.get("$address?per_page=${Pages.SIZE}&page=$it").arr.objects() } }
     Page("Gists", login, fab = {
         if (own) ExtendedFloatingActionButton({

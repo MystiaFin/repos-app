@@ -74,7 +74,7 @@ class FacesTest {
     private fun tap(text: String) { see(text); ui.onAllNodesWithText(text).onLast().performClick() }
     private fun shot(name: String) { ui.waitForIdle(); captureScreenRoboImage("/tmp/shots/$name.png") }
     private fun shown(who: String) = Faces.ready(Faces.address(pictures.url("/$who?v=4").toString())) != null
-    private fun start() { ui.setContent { Root(AppState(MemoryStore(TOKEN), hub.url, WebSession(MemoryStore(null)))) }; tap("nice-app"); see("Danger zone") }
+    private fun start() { ui.setContent { Root(AppState(MemoryStore(TOKEN), hub.url, WebSession(MemoryStore(null)))) }; tap("nice-app"); see("Pull requests") }
     private fun web(view: View): WebView? = view as? WebView ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { web(g.getChildAt(it)) } }
 
     @Test fun showsFacesInIssuesAndTheirConversation() {
