@@ -2,6 +2,8 @@ name: APK
 on:
   push:
     branches: [main]
+    # editing the readme does not change the app
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
