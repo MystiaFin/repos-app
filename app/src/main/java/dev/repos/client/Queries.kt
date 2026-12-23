@@ -29,6 +29,8 @@ object Queries {
     const val USER = "query(\$login: String!) { user(login: \$login) { status { message } starredRepositories { totalCount } $PINNED " +
         "contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { weekday contributionLevel } } } } } }"
 
+    const val LANGUAGES = "query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { languages(first: 20, orderBy: {field: SIZE, direction: DESC}) { totalSize edges { size node { name color } } } } }"
+
     const val ORGANIZATION = "query(\$login: String!) { organization(login: \$login) { $PINNED } }"
 
     const val MY_REACTIONS = "query(\$id: ID!) { node(id: \$id) { ... on Reactable { reactionGroups { content viewerHasReacted } } } }"

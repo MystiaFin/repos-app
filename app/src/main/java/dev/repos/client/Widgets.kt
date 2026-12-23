@@ -100,17 +100,19 @@ val DownloadIcon = icon("download", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z"
 val TalkIcon = icon("talk", "M4,2h12c1.1,0 2,0.9 2,2v8c0,1.1 -0.9,2 -2,2H8l-4,4v-4C2.9,14 2,13.1 2,12V4C2,2.9 2.9,2 4,2zM20,7c1.1,0 2,0.9 2,2v8c0,1.1 -0.9,2 -2,2v3l-3,-3h-6c-1.1,0 -2,-0.9 -2,-2v-1h7c2.2,0 4,-1.8 4,-4V7z")
 val ForkIcon = icon("fork", "M6,2a3,3 0 0,0 -1,5.8V10c0,1.7 1.3,3 3,3h3v3.2a3,3 0 1,0 2,0V13h3c1.7,0 3,-1.3 3,-3V7.8a3,3 0 1,0 -2,0V10c0,0.6 -0.4,1 -1,1H8c-0.6,0 -1,-0.4 -1,-1V7.8A3,3 0 0,0 6,2z")
 val EyeIcon = icon("eye", "M12,4.5C7,4.5 2.7,7.6 1,12c1.7,4.4 6,7.5 11,7.5s9.3,-3.1 11,-7.5C21.3,7.6 17,4.5 12,4.5zM12,17a5,5 0 1,1 0,-10a5,5 0 1,1 0,10zM12,9a3,3 0 1,0 0,6a3,3 0 1,0 0,-6z")
+val ShareIcon = icon("share", "M18,16.1c-0.8,0 -1.4,0.3 -2,0.8L8.9,12.7C9,12.5 9,12.2 9,12s0,-0.5 -0.1,-0.7L16,7.2C16.5,7.7 17.2,8 18,8c1.7,0 3,-1.3 3,-3s-1.3,-3 -3,-3 -3,1.3 -3,3c0,0.2 0,0.5 0.1,0.7L8,9.8C7.5,9.3 6.8,9 6,9c-1.7,0 -3,1.3 -3,3s1.3,3 3,3c0.8,0 1.5,-0.3 2,-0.8l7.1,4.2c-0.1,0.2 -0.1,0.4 -0.1,0.6 0,1.6 1.3,2.9 2.9,2.9s2.9,-1.3 2.9,-2.9 -1.3,-2.9 -2.8,-2.9z")
 val OrganizationIcon = icon("organization", "M12,7V3H2v18h20V7H12zM6,19H4v-2h2v2zM6,15H4v-2h2v2zM6,11H4V9h2v2zM6,7H4V5h2v2zM10,19H8v-2h2v2zM10,15H8v-2h2v2zM10,11H8V9h2v2zM10,7H8V5h2v2zM20,19h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10z")
 
 val Mono = FontFamily.Monospace
 
-/** Big titles shrink as the page scrolls. [flat] pages keep a small bar, to leave room for code. */
+/** Big titles shrink as the page scrolls. [flat] pages keep a small bar, to leave room for code. [link] is what the share button sends. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Page(
     title: String,
     subtitle: String? = null,
     flat: Boolean = false,
+    link: String? = addressOf(LocalEntry.current.screen),
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     fab: @Composable () -> Unit = {},
@@ -122,6 +124,11 @@ fun Page(
     val background = MaterialTheme.colorScheme.surfaceContainer
     val colors = TopAppBarDefaults.topAppBarColors(containerColor = background, scrolledContainerColor = background)
     val navigation = @Composable { if (goBack != null) IconButton(goBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }
+    val context = LocalContext.current
+    val buttons: @Composable RowScope.() -> Unit = {
+        if (link != null) IconButton({ context.share(link) }) { Icon(ShareIcon, "Share") }
+        actions()
+    }
     val heading = @Composable { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     val under = subtitle?.let { @Composable { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -129,9 +136,9 @@ fun Page(
         modifier = if (flat) Modifier else Modifier.nestedScroll(behavior.nestedScrollConnection),
         containerColor = background,
         topBar = {
-            if (flat) TopAppBar(title = heading, subtitle = under ?: {}, navigationIcon = navigation, actions = actions, colors = colors)
+            if (flat) TopAppBar(title = heading, subtitle = under ?: {}, navigationIcon = navigation, actions = buttons, colors = colors)
             else LargeFlexibleTopAppBar(
-                title = heading, subtitle = under, navigationIcon = navigation, actions = actions,
+                title = heading, subtitle = under, navigationIcon = navigation, actions = buttons,
                 colors = colors, scrollBehavior = behavior,
             )
         },

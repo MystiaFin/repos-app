@@ -76,7 +76,7 @@ fun ReleaseScreen(screen: ReleaseView) {
         }
     }
     val release = load.value
-    Page(release?.str("name") ?: "Release", release?.str("tag_name"), flat = true, actions = {
+    Page(release?.str("name") ?: "Release", release?.str("tag_name"), flat = true, link = release?.str("html_url"), actions = {
         if (release != null && canWrite) Menu(
             "Add a file" to { upload.launch(arrayOf("*/*")) },
             "Edit" to { app.form = form("Edit release", release, "") { app.api!!.patch("$address/${screen.id}", it); load.reload() } },

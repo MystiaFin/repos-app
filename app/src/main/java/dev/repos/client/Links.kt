@@ -62,6 +62,39 @@ fun AppState.follow(uri: Uri, outside: Boolean = false, elsewhere: () -> Unit) {
     }
 }
 
+/** The github.com address of what a screen shows, or null when there is no such page. It is the opposite of [screenFor]. */
+fun addressOf(screen: Screen): String? {
+    val site = "https://github.com"
+    fun repo(name: String, vararg rest: String) = site + path("/", name) + path(*rest)
+    return when (screen) {
+        is Repo -> repo(screen.name)
+        is Branches -> repo(screen.repo, "/branches")
+        is Tags -> repo(screen.repo, "/tags")
+        is Commits -> repo(screen.repo, "/commits/", screen.ref, if (screen.path.isEmpty()) "" else "/", screen.path)
+        is Folder -> repo(screen.repo, "/tree/", screen.ref, if (screen.path.isEmpty()) "" else "/", screen.path)
+        is FileView -> repo(screen.repo, "/blob/", screen.ref, "/", screen.path)
+        is CommitView -> repo(screen.repo, "/commit/", screen.sha)
+        is IssueList -> repo(screen.repo, if (screen.pulls) "/pulls" else "/issues")
+        is IssueView -> repo(screen.repo, if (screen.pull) "/pull/" else "/issues/", "${screen.number}")
+        is PullFiles -> repo(screen.repo, "/pull/", "${screen.number}", "/files")
+        is DiscussionList -> repo(screen.repo, "/discussions")
+        is DiscussionView -> repo(screen.repo, "/discussions/", "${screen.number}")
+        is ReleaseList -> repo(screen.repo, "/releases")
+        is RunList -> repo(screen.repo, "/actions")
+        is RunView -> repo(screen.repo, "/actions/runs/", "${screen.id}")
+        is UserView -> site + path("/", screen.login)
+        is Stars -> site + path("/", screen.login) + "?tab=stars"
+        is GistView -> "https://gist.github.com" + path("/", screen.id)
+        else -> null
+    }
+}
+
+/** Opens Android's own sheet, which also has a button to copy the link. */
+fun Context.share(address: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)
+    startActivity(Intent.createChooser(send, null))
+}
+
 suspend fun AppState.screenFor(uri: Uri): Screen? {
     val api = api ?: return null
     if (!isGitHub(uri)) return null

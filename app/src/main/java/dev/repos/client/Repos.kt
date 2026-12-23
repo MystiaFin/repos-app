@@ -106,13 +106,6 @@ fun watchers(repo: String) = PeopleList("Watchers", repo, path("/repos/", repo) 
 fun contributors(repo: String) = PeopleList("Contributors", repo, path("/repos/", repo) + "/contributors")
 fun forks(repo: String) = RepoPages("Forks", path("/repos/", repo) + "/forks")
 
-/** "Kotlin 80% · Java 20%", from the number of bytes that GitHub counted for each. */
-private fun shares(languages: JSONObject): String {
-    val bytes = languages.keys().asSequence().map { it to languages.optLong(it) }.filter { it.second > 0 }.sortedByDescending { it.second }.toList()
-    val total = bytes.sumOf { it.second }
-    return bytes.take(4).joinToString(" · ") { (name, size) -> "$name ${(size * 100 / total).let { if (it == 0L) "<1" else "$it" }}%" }
-}
-
 @Composable
 fun RepoScreen(screen: Repo) {
     val app = LocalApp.current
@@ -123,7 +116,7 @@ fun RepoScreen(screen: Repo) {
     val repo = app.repos[screen.name]
     val star = keep("star") { Load(app) { app.api!!.exists("/user/starred" + path("/", screen.name)) } }
     val watch = keep("watch") { Load(app) { app.api!!.exists("$address/subscription") } }
-    val languages = keep("languages") { Load(app) { app.api!!.get("$address/languages").obj } }
+    val languages = keep("languages") { Load(app) { shares(app.api!!.graphRepo(Queries.LANGUAGES, screen.name).need("languages")) } }
     val readme = keep("readme") {
         Load(app) {
             try { app.api!!.get("$address/readme", Api.HTML).text } catch (e: ApiError) { if (e.code == 404) "" else throw e }
@@ -174,7 +167,8 @@ fun RepoScreen(screen: Repo) {
                 Column(Modifier.padding(20.dp, 0.dp), Arrangement.spacedBy(6.dp)) {
                     repo.str("description")?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                     repo.optJSONArray("topics")?.strings().orEmpty().takeIf { it.isNotEmpty() }?.let { Small(it.joinToString(" · ")) }
-                    listOfNotNull(languages.value?.let(::shares)?.ifEmpty { null }, repo.at("license")?.str("name")).forEach { Small(it) }
+                    repo.at("license")?.str("name")?.let { Small(it) }
+                    languages.value?.takeIf { it.isNotEmpty() }?.let { LanguageBar(it) }
                 }
                 load.error?.let { Message(it, load::reload) }
                 val branch = repo.str("default_branch") ?: "main"

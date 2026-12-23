@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
@@ -73,7 +74,8 @@ fun postHtml(post: JSONObject, id: String, focus: String, note: String? = null, 
     // GitHub leaves reactions out of the posts that can't have any.
     val canReact = key.isNotEmpty() && (post.has("reactions") || post.has("reactionGroups"))
     val all = (if (canReact) reactions(post) + Tool("react", "React") else emptyList()) + tools
-    if (all.isNotEmpty()) all.joinTo(this, "", "<div class=foot>", "</div>") { "<a class='pill${if (it.on) " on" else ""}' href='app://${it.action}/$key'>${TextUtils.htmlEncode(it.label)}</a>" }
+    val share = if (id.isEmpty()) "" else "<a class=pill href='app://share/${Uri.encode(id)}'>Share</a>"
+    if (all.isNotEmpty() || share.isNotEmpty()) all.joinTo(this, "", "<div class=foot>", "$share</div>") { "<a class='pill${if (it.on) " on" else ""}' href='app://${it.action}/$key'>${TextUtils.htmlEncode(it.label)}</a>" }
     append("</div>")
 }
 
@@ -91,7 +93,10 @@ fun react(app: AppState, subject: String, reload: () -> Unit) = app.act {
 
 /** Shows [posts], which are pairs of the name that addresses use and the HTML, and scrolls to the one called [focus]. Must be directly inside the column that [scroll] moves. */
 @Composable
-fun PostList(posts: List<Pair<String, String>>, focus: String, repo: String, scroll: ScrollState, action: (Uri) -> Unit) {
+fun PostList(posts: List<Pair<String, String>>, focus: String, repo: String, scroll: ScrollState, tap: (Uri) -> Unit) {
+    val context = LocalContext.current
+    val page = addressOf(LocalEntry.current.screen)
+    val action: (Uri) -> Unit = { if (it.host == "share") context.share("$page#${it.lastPathSegment}") else tap(it) }
     var target by remember { mutableIntStateOf(0) }
     var moved by keep("moved") { mutableStateOf(false) }
     if (scroll.interactionSource.collectIsDraggedAsState().value) moved = true

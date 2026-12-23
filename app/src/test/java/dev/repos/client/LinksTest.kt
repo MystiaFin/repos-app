@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -113,6 +114,7 @@ class LinksTest {
             "https://gist.github.com/ann/0123456789abcdef0123" to GistView("0123456789abcdef0123"),
         )
         for ((link, screen) in cases) assertEquals(link, screen, app.screenFor(Uri.parse(link)))
+        for (screen in cases.values) addressOf(screen)?.let { assertEquals("shared as $it", (screen as? IssueView)?.copy(focus = "") ?: (screen as? DiscussionView)?.copy(focus = "") ?: screen, app.screenFor(Uri.parse(it))) }
         assertEquals("me", app.me)
         for (link in listOf(
             "https://github.com/login", "https://github.com/login/oauth/authorize?client_id=x", "https://github.com/settings/tokens/new", "https://github.com/settings/profile", "https://github.com/$r/wiki", "https://github.com/$r/network",
@@ -166,6 +168,15 @@ class LinksTest {
         assertEquals("nothing is left out", 4, pages.sumOf { Regex("<div class=('post here'|post)>").findAll(it).count() })
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle()
         assertEquals(Home, app.stack.last().screen)
+    }
+
+    @Test fun everyPageCanBeShared() {
+        val app = state()
+        ui.setContent { Root(app) }; see("nice-app"); ui.runOnUiThread { app.open(Repo("me/nice-app")) }
+        see("Pull requests"); ui.onNodeWithContentDescription("Share").performClick(); ui.waitForIdle()
+        val sheet = shadowOf(ui.activity as Activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, sheet.action)
+        assertEquals("https://github.com/me/nice-app", sheet.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT))
     }
 
     @Test fun waitsForTheSignIn() {

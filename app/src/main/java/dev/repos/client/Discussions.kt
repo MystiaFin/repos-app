@@ -44,7 +44,7 @@ private fun cursorPages(app: AppState, ask: suspend (after: String?) -> JSONObje
 /** Lists the discussions on all of GitHub that match [words]. */
 fun findDiscussions(app: AppState, words: String) = cursorPages(app) { after -> app.api!!.graph(Queries.FIND_DISCUSSIONS, "words" to words, "after" to after).need("search") }
 
-private suspend fun Api.graphRepo(query: String, repo: String, vararg more: Pair<String, Any?>): JSONObject =
+suspend fun Api.graphRepo(query: String, repo: String, vararg more: Pair<String, Any?>): JSONObject =
     graph(query, "owner" to repo.substringBefore('/'), "name" to repo.substringAfter('/'), *more).need("repository")
 
 /** The inbox only gives the title of a discussion and not its number, so the number has to be searched for. */

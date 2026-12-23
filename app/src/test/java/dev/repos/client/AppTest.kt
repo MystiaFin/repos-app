@@ -67,7 +67,7 @@ class AppTest {
     private fun row(text: String) { see(text); ui.onNodeWithText(text).performScrollTo().performClick() }
     private fun shot(name: String) { ui.waitForIdle(); File("/tmp/shots").mkdirs(); captureScreenRoboImage("/tmp/shots/$name.png") }
     private fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
-    private fun called(prefix: String) = hub.calls.filter { it.startsWith(prefix) }
+    private fun called(prefix: String) = hub.calls.filter { it.startsWith(prefix) && "/graphql" !in it }
 
     @Test fun deletesOnlyAfterConfirming() {
         hub.staleList = true
@@ -321,6 +321,23 @@ class AppTest {
         ui.onNode(hasSetTextAction()).performTextInput("Good answer"); ui.onNodeWithContentDescription("Send").performClick(); until("sent") { sent.isNotEmpty() && !app.busy }
         val values = sent.single().getJSONObject("variables")
         assertEquals(listOf("D1", "Good answer", null), listOf(values.str("discussion"), values.str("body"), values.str("reply")))
+    }
+
+    private fun languages() = json("totalSize" to 100_000, "edges" to JSONArray(listOf(Triple("Rust", 97_000, "#dea584"), Triple("WGSL", 1_500, "#1a5e9a"), Triple("C", 800, "#555555"), Triple("Nix", 700, "#7e7eff")).map { (name, size, color) -> json("size" to size, "node" to json("name" to name, "color" to color)) }))
+
+    private fun showLanguages(name: String) {
+        hub.extra = { _, _, p, _ -> if (p == "/graphql") data("repository" to json("languages" to languages())) else null }
+        start(); tap("old-homework"); see("97.0%"); see("WGSL"); see("0.7%"); shot(name)
+    }
+
+    @Test fun languagesAreABar() = showLanguages("38-languages")
+    @Test @Config(qualifiers = "+night") fun languagesAreABarInTheDark() = showLanguages("39-languages-dark")
+
+    @Test fun languageColorsMoveTowardTheThemeButStayApart() {
+        val rust = blend(0xFFDEA584.toInt(), 0xFFA8C7FA.toInt(), true)
+        val nix = blend(0xFF7E7EFF.toInt(), 0xFFA8C7FA.toInt(), true)
+        assertTrue(rust != nix && android.graphics.Color.red(rust) > android.graphics.Color.blue(rust) && android.graphics.Color.blue(nix) > android.graphics.Color.red(nix))
+        assertEquals(7, shares(json("totalSize" to 100, "edges" to JSONArray((1..10).map { json("size" to 10, "node" to json("name" to "L$it")) }))).size)
     }
 
     @Test fun postsHaveTheirReactionsAndTools() {
