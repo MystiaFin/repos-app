@@ -26,8 +26,11 @@ object Queries {
         "poll { question totalVoteCount viewerCanVote options(first: 20) { nodes { id option totalVoteCount viewerHasVoted } } } " +
         "comments(first: 50, after: \$after) { totalCount $PAGE nodes { $COMMENT replies(first: 100) { totalCount nodes { $COMMENT } } } } } } }"
 
-    const val USER = "query(\$login: String!) { user(login: \$login) { status { message } starredRepositories { totalCount } $PINNED " +
-        "contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { weekday contributionLevel } } } } } }"
+    const val USER = "query(\$login: String!) { user(login: \$login) { status { message } starredRepositories { totalCount } $PINNED } }"
+
+    const val CONTRIBUTIONS = "query(\$login: String!, \$from: DateTime, \$to: DateTime) { user(login: \$login) { contributionsCollection(from: \$from, to: \$to) { contributionYears " +
+        "totalPullRequestContributions totalIssueContributions totalPullRequestReviewContributions contributionCalendar { totalContributions weeks { contributionDays { weekday contributionLevel } } } " +
+        "commitContributionsByRepository(maxRepositories: 50) { repository { full_name: nameWithOwner owner { $PERSON } } contributions { totalCount } } } } }"
 
     const val LANGUAGES = "query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { languages(first: 20, orderBy: {field: SIZE, direction: DESC}) { totalSize edges { size node { name color } } } } }"
 

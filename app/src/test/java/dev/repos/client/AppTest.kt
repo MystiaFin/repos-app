@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.IdlingPolicies
 import androidx.lifecycle.Lifecycle
@@ -281,14 +282,15 @@ class AppTest {
                 p == "/users/ann/starred" -> hub.ok(JSONArray(listOf(json("id" to 5, "name" to "kernel", "full_name" to "other/kernel", "owner" to json("login" to "other"), "stargazers_count" to if (r.url.queryParameter("sort") == "created") 48_000 else 7))))
                 p == "/graphql" -> data("user" to json(
                     "starredRepositories" to json("totalCount" to 31),
-                    "contributionsCollection" to json("contributionCalendar" to json("totalContributions" to 812, "weeks" to JSONArray((0..52).map { w -> json("contributionDays" to JSONArray((0..6).map { json("weekday" to it, "contributionLevel" to listOf("NONE", "FIRST_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")[(w * it) % 4]) })) }))),
+                    "contributionsCollection" to json("contributionYears" to JSONArray(listOf(2026, 2025)), "totalPullRequestContributions" to 9, "commitContributionsByRepository" to JSONArray((1..7).map { json("repository" to json("full_name" to "ann/repo-$it", "owner" to json("login" to "ann")), "contributions" to json("totalCount" to it * 10)) }), "contributionCalendar" to json("totalContributions" to 812, "weeks" to JSONArray((0..52).map { w -> json("contributionDays" to JSONArray((0..6).map { json("weekday" to it, "contributionLevel" to listOf("NONE", "FIRST_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")[(w * it) % 4]) })) }))),
                     "pinnedItems" to json("nodes" to JSONArray(listOf(json("id" to 6, "name" to "pinned-one", "full_name" to "ann/pinned-one", "owner" to json("login" to "ann"))))),
                 ))
                 else -> null
             }
         }
         start(); see("nice-app"); ui.runOnUiThread { app.open(UserView("ann")) }
-        see("1.2k"); see("812 contributions"); see("31"); shot("33-profile")
+        see("1.2k"); see("812 contributions"); see("31"); see("70 commits"); see("Show 2 more repos"); shot("33-profile")
+        tap("Last year ▾"); see("Last 6 months"); tap("2025"); see("2025 ▾"); until("asked for the year") { hub.calls.any { "2025-01-01T00:00:00Z" in it } }
         tap("Following"); see("bob"); see("cleo"); shot("34-following"); app.back(); see("812 contributions")
         tap("Followers"); see("dan"); app.back(); see("812 contributions")
         tap("Stars"); see("48k"); shot("35-stars"); tap("Recently active"); see("★ 7")
@@ -355,6 +357,17 @@ class AppTest {
         val lines = readPatch("@@ -5,3 +5,3 @@ fun x\n a\n-old name\n+new name\n b\n\\ No newline at end of file")
         assertEquals(listOf("@0", " 5", "-6", "+6", " 7"), lines.map { "${it.kind}${it.number}" })
         assertEquals("old" to "new", lines[2].let { it.text.substring(it.changed!!) } to lines[3].let { it.text.substring(it.changed!!) })
+    }
+
+    @Test fun reposArePinnedByHoldingAndDragging() {
+        fun drag(name: String, down: Float) { ui.onNodeWithText(name).performTouchInput { down(center); advanceEventTime(900); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, down / 12)) }; up() }; ui.waitForIdle() }
+        fun y(name: String) = ui.onNodeWithText(name).fetchSemanticsNode().positionInRoot.y
+        start(); see("Hold a repo"); shot("65-unpinned"); drag("old-homework", y("Pinned") - y("old-homework")); assertEquals(listOf("me/old-homework"), app.pins.names.toList())
+        assertEquals("holding does not open it", Home, app.stack.last().screen)
+        drag("dotfiles", y("Pinned") - y("dotfiles")); assertEquals(listOf("me/dotfiles", "me/old-homework"), app.pins.names.toList()); shot("66-pinned")
+        drag("dotfiles", y("old-homework") - y("dotfiles") + 60f); assertEquals(listOf("me/old-homework", "me/dotfiles"), app.pins.names.toList())
+        drag("old-homework", y("All repos") - y("old-homework") + 300f); assertEquals(listOf("me/dotfiles"), app.pins.names.toList())
+        tap("nice-app"); ui.waitUntilAtLeastOneExists(hasContentDescription("Pin"), 5_000); ui.onNodeWithContentDescription("Pin").performClick(); see("Pinned to your"); assertEquals(listOf("me/dotfiles", "me/nice-app"), app.pins.names.toList()); shot("67-pin-button")
     }
 
     private fun languages() = json("totalSize" to 100_000, "edges" to JSONArray(listOf(Triple("Rust", 97_000, "#dea584"), Triple("WGSL", 1_500, "#1a5e9a"), Triple("C", 800, "#555555"), Triple("Nix", 700, "#7e7eff")).map { (name, size, color) -> json("size" to size, "node" to json("name" to name, "color" to color)) }))

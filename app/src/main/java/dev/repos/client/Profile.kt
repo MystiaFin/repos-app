@@ -1,5 +1,13 @@
 package dev.repos.client
 
+import java.time.ZoneOffset
+import java.time.Instant
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -143,36 +151,92 @@ private fun Profile(user: JSONObject, login: String, reload: () -> Unit) {
         user.str("blog")?.let { site -> { Item("Website", site, LinkIcon, it) { context.browse(web(site)) } } },
         inset = 0.dp,
     )
-    more?.at("contributionsCollection")?.at("contributionCalendar")?.let { Contributions(it) }
+    if (person) Activity(login)
     val pinned = more?.at("pinnedItems")?.list("nodes").orEmpty().filter { it.has("full_name") }.map(::flat)
     if (pinned.isNotEmpty()) Group("Pinned", *pinned.map<JSONObject, @Composable (Pos) -> Unit> { repo -> { RepoRow(repo, it) } }.toTypedArray(), inset = 0.dp)
     Text("Repos", Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
 }
 
-/** The year of small squares, one column for each week. It starts scrolled to today. */
+private val Spans = listOf("Last year" to 12L, "Last 6 months" to 6L, "Last 3 months" to 3L, "Last month" to 1L)
+
+/** What someone did in a period of time: the squares, and below them how much of it went where. */
 @Composable
-fun Contributions(calendar: JSONObject) {
+fun Activity(login: String) {
+    val app = LocalApp.current
+    var span by keep("span") { mutableStateOf(Spans[0].first) }
+    var all by keep("allRepos") { mutableStateOf(false) }
+    val load = keep("activity$span") {
+        Load(app) {
+            val months = Spans.firstOrNull { it.first == span }?.second
+            val now = Instant.now().atOffset(ZoneOffset.UTC)
+            // anything that is not one of the spans is a calendar year
+            val (from, to) = if (months != null) "${now.minusMonths(months).plusDays(1).toInstant()}" to "${now.toInstant()}" else "$span-01-01T00:00:00Z" to "$span-12-31T23:59:59Z"
+            app.api!!.graph(Queries.CONTRIBUTIONS, "login" to login, "from" to from, "to" to to).need("user").need("contributionsCollection")
+        }
+    }
+    val scheme = MaterialTheme.colorScheme
+    // The last answer stays until the new one is there, so that the page does not jump.
+    var shown by keep("shownActivity") { mutableStateOf<JSONObject?>(null) }
+    load.value?.let { if (shown !== it) SideEffect { shown = it } }
+    val done = load.value ?: shown
+    val repos = done?.list("commitContributionsByRepository").orEmpty().sortedByDescending { it.need("contributions").optInt("totalCount") }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Surface(Modifier.fillMaxWidth(), if (repos.isEmpty()) RoundedCornerShape(20.dp) else RoundedCornerShape(20.dp, 20.dp, 4.dp, 4.dp), scheme.surfaceBright) {
+            Column(Modifier.padding(16.dp, 8.dp, 16.dp, 16.dp), Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(done?.at("contributionCalendar")?.let { count(it.optInt("totalContributions"), "contribution") } ?: "Contributions", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    val years = done?.optJSONArray("contributionYears")?.let { y -> (0 until y.length()).map { "${y.optInt(it)}" } }.orEmpty()
+                    Picker(span, Spans.map { it.first } + years) { span = it; all = false }
+                }
+                done?.at("contributionCalendar")?.let { Squares(it) }
+                val other = listOfNotNull(
+                    done?.optInt("totalPullRequestContributions")?.takeIf { it > 0 }?.let { count(it, "pull request") }, done?.optInt("totalPullRequestReviewContributions")?.takeIf { it > 0 }?.let { count(it, "review") },
+                    done?.optInt("totalIssueContributions")?.takeIf { it > 0 }?.let { count(it, "issue") },
+                )
+                if (other.isNotEmpty()) Small("Also " + other.joinToString(" · "))
+                load.error?.let { Message(it, load::reload) }
+            }
+        }
+        val rows = if (all) repos else repos.take(5)
+        val total = rows.size + 1 + if (repos.size > rows.size) 1 else 0
+        rows.forEachIndexed { i, one ->
+            val repo = one.need("repository")
+            val name = repo.text("full_name")
+            Item(name, count(one.need("contributions").optInt("totalCount"), "commit"), pos = Pos(i + 1, total), face = Face(repo.at("owner"))) { app.open(Commits(name, "", author = login)) }
+        }
+        if (repos.size > rows.size) Item("Show ${repos.size - rows.size} more repos", icon = HistoryIcon, pos = Pos(total - 1, total)) { all = true }
+    }
+}
+
+/** A small button that opens a list to choose one thing from. */
+@Composable
+private fun Picker(value: String, options: List<String>, set: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton({ open = true }) { Text("$value ▾") }
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) { options.forEach { DropdownMenuItem({ Text(it) }, { open = false; set(it) }) } }
+    }
+}
+
+/** The small squares, one column for each week. It starts scrolled to the newest one. */
+@Composable
+private fun Squares(calendar: JSONObject) {
     val scheme = MaterialTheme.colorScheme
     val weeks = calendar.list("weeks").map { it.list("contributionDays") }
-    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), scheme.surfaceBright) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Text("${count(calendar.optInt("totalContributions"), "contribution")} in the last year")
-            Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE))) {
-                Canvas(Modifier.size((weeks.size * 13).dp, (7 * 13).dp)) {
-                    val step = 13.dp.toPx()
-                    val side = 10.dp.toPx()
-                    weeks.forEachIndexed { x, days ->
-                        days.forEach { day ->
-                            val color = when (day.str("contributionLevel")) {
-                                "FIRST_QUARTILE" -> scheme.primary.copy(alpha = .3f)
-                                "SECOND_QUARTILE" -> scheme.primary.copy(alpha = .5f)
-                                "THIRD_QUARTILE" -> scheme.primary.copy(alpha = .75f)
-                                "FOURTH_QUARTILE" -> scheme.primary
-                                else -> scheme.surfaceContainerHighest
-                            }
-                            drawRoundRect(color, Offset(x * step, day.optInt("weekday") * step), Size(side, side), CornerRadius(3.dp.toPx()))
-                        }
+    Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE))) {
+        Canvas(Modifier.size((weeks.size * 13).dp, (7 * 13).dp)) {
+            val step = 13.dp.toPx()
+            val side = 10.dp.toPx()
+            weeks.forEachIndexed { x, days ->
+                days.forEach { day ->
+                    val color = when (day.str("contributionLevel")) {
+                        "FIRST_QUARTILE" -> scheme.primary.copy(alpha = .3f)
+                        "SECOND_QUARTILE" -> scheme.primary.copy(alpha = .5f)
+                        "THIRD_QUARTILE" -> scheme.primary.copy(alpha = .75f)
+                        "FOURTH_QUARTILE" -> scheme.primary
+                        else -> scheme.surfaceContainerHighest
                     }
+                    drawRoundRect(color, Offset(x * step, day.optInt("weekday") * step), Size(side, side), CornerRadius(3.dp.toPx()))
                 }
             }
         }

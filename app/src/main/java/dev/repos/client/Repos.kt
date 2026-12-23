@@ -56,8 +56,11 @@ fun RepoList(bar: @Composable () -> Unit) {
             val text = filter.text.trim()
             val shown = app.ownRepos().filter { text.isBlank() || it.text("full_name").contains(text, true) }
                 .sortedByDescending { it.str("pushed_at") ?: it.str("created_at") }
-            LazyColumn(
-                Modifier.fillMaxSize(), keep("scroll") { LazyListState() }, ListPadding,
+            val state = keep("scroll") { LazyListState() }
+            // A search shows one plain list, where dragging would have no meaning.
+            if (text.isBlank()) PinnedList(shown, state) { Finder(filter, "Find a repo") }
+            else LazyColumn(
+                Modifier.fillMaxSize(), keep("searchScroll") { LazyListState() }, ListPadding,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item {
@@ -71,7 +74,7 @@ fun RepoList(bar: @Composable () -> Unit) {
 }
 
 @Composable
-fun RepoRow(repo: JSONObject, pos: Pos) {
+fun RepoRow(repo: JSONObject, pos: Pos, still: Boolean = false) {
     val app = LocalApp.current
     val full = repo.text("full_name")
     Item(
@@ -87,7 +90,7 @@ fun RepoRow(repo: JSONObject, pos: Pos) {
                 else -> Badge("Public", MaterialTheme.colorScheme.tertiary)
             }
         },
-    ) { app.remember(repo); app.open(Repo(full)) }
+    ) { if (!still) { app.remember(repo); app.open(Repo(full)) } }
 }
 
 private fun newRepo(app: AppState) = Form(
@@ -124,6 +127,11 @@ fun RepoScreen(screen: Repo) {
     }
     val download = rememberDownload()
     Page(screen.name.substringAfter('/'), screen.name.substringBefore('/'), actions = {
+        val pinned = screen.name in app.pins.names
+        IconButton({
+            app.pins.toggle(screen.name)
+            app.toast(if (pinned) "Not pinned any more" else "Pinned to your Repos page")
+        }) { Icon(PinIcon, if (pinned) "Unpin" else "Pin", tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline) }
         val starred = star.value
         if (starred != null) IconButton({
             app.act {
@@ -266,6 +274,7 @@ private fun RepoSettings(app: AppState, repo: JSONObject, address: String) {
                     val old = repo.text("full_name")
                     val changed = app.api!!.patch(address, json("name" to answer.text(0))).obj
                     app.repos.remove(old)
+                    app.pins.rename(old, changed.text("full_name"))
                     app.home()
                     app.open(Repo(app.remember(changed)))
                 }
@@ -328,6 +337,7 @@ private fun RepoSettings(app: AppState, repo: JSONObject, address: String) {
                 ) {
                     app.api!!.delete(address)
                     app.deleted += repo.optLong("id")
+                    app.pins.rename(repo.text("full_name"), null)
                     app.home()
                     app.repos.remove(repo.text("full_name"))
                     app.toast("$name was deleted")

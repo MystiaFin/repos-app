@@ -27,13 +27,13 @@ fun CommitList(screen: Commits) {
     val pages = keep("pages") {
         Pages(app) { page ->
             try {
-                app.api!!.get("${path("/repos/", screen.repo)}/commits?sha=${q(screen.ref)}&path=${q(screen.path)}&per_page=${Pages.SIZE}&page=$page").arr.objects()
+                app.api!!.get("${path("/repos/", screen.repo)}/commits?${if (screen.ref.isEmpty()) "" else "sha=${q(screen.ref)}&"}path=${q(screen.path)}${if (screen.author.isEmpty()) "" else "&author=${q(screen.author)}"}&per_page=${Pages.SIZE}&page=$page").arr.objects()
             } catch (e: ApiError) {
                 if (e.code == 409) emptyList() else throw e // 409: the repo has no commits yet
             }
         }
     }
-    Page("Commits", listOf(screen.ref, screen.path).filter { it.isNotEmpty() }.joinToString(" · ")) { padding ->
+    Page("Commits", listOf(screen.author, if (screen.ref.isEmpty()) screen.repo else screen.ref, screen.path).filter { it.isNotEmpty() }.joinToString(" · ")) { padding ->
         PagedList(pages, "No commits yet.", Modifier.padding(padding)) { commit, pos -> CommitRow(screen.repo, commit, pos) }
     }
 }

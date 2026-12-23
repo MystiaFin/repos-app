@@ -70,7 +70,7 @@ fun addressOf(screen: Screen): String? {
         is Repo -> repo(screen.name)
         is Branches -> repo(screen.repo, "/branches")
         is Tags -> repo(screen.repo, "/tags")
-        is Commits -> repo(screen.repo, "/commits/", screen.ref, if (screen.path.isEmpty()) "" else "/", screen.path)
+        is Commits -> if (screen.ref.isEmpty()) repo(screen.repo, "/commits") + (if (screen.author.isEmpty()) "" else "?author=${q(screen.author)}") else repo(screen.repo, "/commits/", screen.ref, if (screen.path.isEmpty()) "" else "/", screen.path)
         is Folder -> repo(screen.repo, "/tree/", screen.ref, if (screen.path.isEmpty()) "" else "/", screen.path)
         is FileView -> repo(screen.repo, "/blob/", screen.ref, "/", screen.path)
         is CommitView -> repo(screen.repo, "/commit/", screen.sha)

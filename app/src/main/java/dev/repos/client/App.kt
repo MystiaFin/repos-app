@@ -67,7 +67,8 @@ sealed interface Screen
 data object Home : Screen
 data class Repo(val name: String) : Screen
 data class Branches(val repo: String) : Screen
-data class Commits(val repo: String, val ref: String, val path: String = "") : Screen
+/** Without a [ref] it is the main branch. [author] leaves only the commits of one person. */
+data class Commits(val repo: String, val ref: String, val path: String = "", val author: String = "") : Screen
 data class Folder(val repo: String, val ref: String, val path: String) : Screen
 data class FileView(val repo: String, val ref: String, val path: String) : Screen
 data class Editor(val repo: String, val branch: String, val path: String?, val sha: String?, val text: String) : Screen
@@ -124,7 +125,7 @@ class Entry(val screen: Screen, val outside: Boolean = false) {
     private companion object { var ids = 0 }
 }
 
-class AppState(private val store: TokenStore, private val base: String = Api.PUBLIC, val web: WebSession) {
+class AppState(private val store: TokenStore, private val base: String = Api.PUBLIC, val web: WebSession, val pins: Pins = Pins(null)) {
     val scope: CoroutineScope = MainScope()
     val snackbar = SnackbarHostState()
     val stack = mutableStateListOf(Entry(Home))
@@ -171,6 +172,8 @@ class AppState(private val store: TokenStore, private val base: String = Api.PUB
     fun signOut(message: String? = null) {
         store.clear()
         web.clear()
+        // a sign-in that ran out keeps the pins for when the person is back
+        if (message == null) pins.clear()
         picture = null
         api = null
         me = ""
@@ -213,6 +216,8 @@ class AppState(private val store: TokenStore, private val base: String = Api.PUB
         repos.clear()
         listed.clear()
         listed += list.map(::remember)
+        // Repos of others can be pinned too, and GitHub's list does not have those.
+        for (name in pins.names.filter { it !in repos }) try { remember(api!!.get(path("/repos/", name)).obj) } catch (_: ApiError) { }
     }
 
     /** Repos that were just made are not listed yet, but they always belong to the person. */
@@ -347,7 +352,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        app = AppState(KeystoreTokenStore(applicationContext), web = WebSession(KeystoreTokenStore(applicationContext, "web")))
+        app = AppState(KeystoreTokenStore(applicationContext), web = WebSession(KeystoreTokenStore(applicationContext, "web")), pins = Pins(getSharedPreferences("pins", MODE_PRIVATE)))
         val crashes = CrashLog(applicationContext)
         crashes.watch()
         setContent { Root(app, crashes) }
@@ -406,8 +411,8 @@ fun Root(app: AppState, crashes: CrashLog? = null) {
                         Screens(app)
                     }
                     if (app.busy || app.following) LinearWavyProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp))
-                    // Above the tabs of the first page, so that a message never blocks them.
-                    val tabs = if (app.api != null && app.stack.last().screen == Home) 64.dp else 0.dp
+                    // Above whatever can be pressed at the bottom, so that a message never blocks it.
+                    val tabs = if (app.api == null) 0.dp else when (app.stack.last().screen) { Home -> 64.dp; is PullFiles -> 88.dp; is IssueView, is DiscussionView -> 72.dp; else -> 0.dp }
                     SnackbarHost(app.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = tabs))
                 }
             }
