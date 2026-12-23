@@ -74,7 +74,8 @@ data class Editor(val repo: String, val branch: String, val path: String?, val s
 data class IssueList(val repo: String, val pulls: Boolean) : Screen
 /** [focus] is the part of an address after the #, which names one comment. */
 data class IssueView(val repo: String, val number: Int, val pull: Boolean, val focus: String = "") : Screen
-data class PullFiles(val repo: String, val number: Int) : Screen
+/** [path] is the file to start at. */
+data class PullFiles(val repo: String, val number: Int, val path: String = "") : Screen
 data class ReleaseList(val repo: String) : Screen
 data class ReleaseView(val repo: String, val id: Long) : Screen
 data class RunList(val repo: String) : Screen
@@ -94,6 +95,7 @@ data class FindFile(val repo: String, val ref: String) : Screen
 data class PullCommits(val repo: String, val number: Int) : Screen
 data class Checks(val repo: String, val sha: String) : Screen
 data class MyIssues(val pulls: Boolean) : Screen
+data object MyCommits : Screen
 data object MyDiscussions : Screen
 data class DiscussionList(val repo: String) : Screen
 data class DiscussionView(val repo: String, val number: Int, val focus: String = "") : Screen
@@ -221,6 +223,10 @@ class AppState(private val store: TokenStore, private val base: String = Api.PUB
 
     /** Lists that are open behind this screen would otherwise still show an issue as it was before. */
     fun reloadLists() = stack.dropLast(1).filter { it.screen is IssueList || it.screen is MyIssues || it.screen is DiscussionList || it.screen is MyDiscussions }.forEach { it.reload() }
+
+    /** Set by the activity, which owns the clipboard. */
+    var clipboard: (String) -> Unit = {}
+    fun copyText(text: String) { clipboard(text); toast("Copied") }
 
     fun toast(message: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) } }
 
@@ -385,6 +391,7 @@ fun Root(app: AppState, crashes: CrashLog? = null) {
                     if (broken != null) CrashPage(broken) { crashes?.clear(); crash = null }
                     else if (app.api == null) SignIn(app) else {
                         val activity = LocalActivity.current
+                        if (activity != null) app.clipboard = { activity.copy(it) }
                         BackHandler(app.stack.size > 1) {
                             val outside = app.stack.last().outside
                             app.back()
@@ -450,6 +457,7 @@ private fun Show(screen: Screen) = when (screen) {
     is Checks -> ChecksScreen(screen)
     is MyIssues -> MyIssuesScreen(screen)
     MyDiscussions -> MyDiscussionsScreen()
+    MyCommits -> MyCommitsScreen()
     is DiscussionList -> DiscussionListScreen(screen)
     is DiscussionView -> DiscussionScreen(screen)
     WebLogin -> WebLoginScreen()

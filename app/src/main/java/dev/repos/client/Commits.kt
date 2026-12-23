@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -78,9 +77,6 @@ fun CommitScreen(screen: CommitView) {
     }
 }
 
-private val Added = Color(0xFF2EA043)
-private val Removed = Color(0xFFE5534B)
-
 /** The changed files of a commit or a pull request, line by line. */
 fun LazyListScope.diff(files: List<JSONObject>) {
     item { Small("${files.size} changed ${if (files.size == 1) "file" else "files"}", Modifier.padding(20.dp, 4.dp)) }
@@ -93,12 +89,6 @@ fun LazyListScope.diff(files: List<JSONObject>) {
         }
         val patch = file.str("patch")
         if (patch == null) item { Small("No text changes to show.", Modifier.padding(20.dp, 10.dp)) }
-        else items(patch.lines()) { line ->
-            val color = when (line.firstOrNull()) { '+' -> Added; '-' -> Removed; '@' -> MaterialTheme.colorScheme.primary; else -> null }
-            Text(
-                line, Modifier.fillMaxWidth().background(color?.copy(alpha = .14f) ?: MaterialTheme.colorScheme.surfaceBright).padding(horizontal = 12.dp),
-                color = if (line.startsWith("@")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, style = CodeStyle,
-            )
-        }
+        else items(readPatch(patch)) { line -> DiffRow(line, file.text("filename")) }
     }
 }

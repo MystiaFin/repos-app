@@ -323,6 +323,40 @@ class AppTest {
         assertEquals(listOf("D1", "Good answer", null), listOf(values.str("discussion"), values.str("body"), values.str("reply")))
     }
 
+    private fun reviewing(name: String, more: () -> Unit) {
+        val patch = "@@ -10,6 +10,7 @@ impl Panel {\n     fn draw(&self) {\n-        let radius = 8;\n+        let radius = self.style.radius;\n+        // corners follow the theme\n         self.surface.clip(radius);\n         \"done\"\n     }"
+        val note = json("id" to "N1", "databaseId" to 77, "body" to "Could this be `None`?\n\n```suggestion\n        let radius = self.style.radius.unwrap_or(8);\n```", "created_at" to now, "state" to "COMMENTED", "user" to json("login" to "ann"))
+        val thread = json("id" to "T1", "path" to "src/panel.rs", "line" to 11, "diffSide" to "RIGHT", "viewerCanReply" to true, "viewerCanResolve" to true, "comments" to json("nodes" to JSONArray(listOf(note))))
+        hub.extra = { _, _, p, b ->
+            when {
+                p.endsWith("/pulls/2/files") -> hub.ok(JSONArray(listOf(json("filename" to "src/panel.rs", "status" to "modified", "additions" to 2, "deletions" to 1, "changes" to 3, "patch" to patch), json("filename" to "README.md", "status" to "added", "additions" to 1, "deletions" to 0, "changes" to 1, "patch" to "@@ -0,0 +1 @@\n+# Hello"))))
+                p == "/graphql" && b.text("query").startsWith("mutation") -> { sent += b; data() }
+                p == "/graphql" -> data("repository" to json("pullRequest" to json("id" to "P", "files" to json("nodes" to JSONArray()), "reviewThreads" to json("nodes" to JSONArray(listOf(thread))))))
+                else -> null
+            }
+        }
+        start(); see("nice-app"); ui.runOnUiThread { app.open(PullFiles("me/nice-app", 2)) }
+        see("let radius = self.style.radius;"); see("Suggested change"); see("0 viewed"); shot(name); more()
+    }
+    private val sent = java.util.concurrent.CopyOnWriteArrayList<JSONObject>()
+    private fun values(i: Int) = sent[i].getJSONObject("variables")
+
+    @Test fun reviewsFileByFileWithCommentsOnLines() = reviewing("60-review") {
+        ui.onNodeWithText("        // corners follow the theme").performClick(); see("Line 12"); ui.onNodeWithText("        self.surface.clip(radius);").performClick(); see("Lines 12–13"); shot("61-review-comment")
+        ui.onNode(hasSetTextAction()).performTextInput("Nice"); tap("Add to review"); until("note") { sent.isNotEmpty() && !app.busy }
+        assertEquals(listOf("src/panel.rs", "13", "RIGHT", "12", "Nice"), listOf("path", "line", "side", "startLine", "body").map { values(0).get(it).toString() })
+        tap("Viewed, next"); see("Hello"); until("viewed") { sent.size == 2 }; assertEquals("src/panel.rs", values(1).getString("path")); see("1 viewed"); shot("62-review-next")
+        ui.onNodeWithContentDescription("All files").performClick(); see("Here"); shot("63-review-files")
+    }
+
+    @Test @Config(qualifiers = "+night") fun reviewInTheDark() = reviewing("64-review-dark") { tap("Resolve"); until("resolved") { sent.isNotEmpty() }; assertEquals("T1", values(0).getString("id")) }
+
+    @Test fun patchesAreReadWithTheirNumbers() {
+        val lines = readPatch("@@ -5,3 +5,3 @@ fun x\n a\n-old name\n+new name\n b\n\\ No newline at end of file")
+        assertEquals(listOf("@0", " 5", "-6", "+6", " 7"), lines.map { "${it.kind}${it.number}" })
+        assertEquals("old" to "new", lines[2].let { it.text.substring(it.changed!!) } to lines[3].let { it.text.substring(it.changed!!) })
+    }
+
     private fun languages() = json("totalSize" to 100_000, "edges" to JSONArray(listOf(Triple("Rust", 97_000, "#dea584"), Triple("WGSL", 1_500, "#1a5e9a"), Triple("C", 800, "#555555"), Triple("Nix", 700, "#7e7eff")).map { (name, size, color) -> json("size" to size, "node" to json("name" to name, "color" to color)) }))
 
     private fun showLanguages(name: String) {
@@ -368,7 +402,7 @@ class AppTest {
         CommitView("me/nice-app", "abc"), IssueList("me/nice-app", false), IssueList("me/nice-app", true), IssueView("me/nice-app", 1, false), IssueView("me/nice-app", 1, true), PullFiles("me/nice-app", 1),
         ReleaseList("me/nice-app"), ReleaseView("me/nice-app", 1), RunList("me/nice-app"), RunView("me/nice-app", 1), JobLog("me/nice-app", 1, "job"), People("me/nice-app"), UserView("someone"),
         RepoPages("Starred", "/user/starred"), Gists, GistView("1"), followers("someone"), Stars("someone"), UserGists("someone"), RepoOptions("me/nice-app"), Tags("me/nice-app"), MyIssues(false), MyIssues(true),
-        MyDiscussions, DiscussionList("me/nice-app"), DiscussionView("me/nice-app", 1),
+        MyCommits, MyDiscussions, DiscussionList("me/nice-app"), DiscussionView("me/nice-app", 1),
     )
 
     private fun walk(what: String, answer: (String) -> Any) {

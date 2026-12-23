@@ -54,5 +54,30 @@ object Queries {
     const val ADD_REACTION = "mutation(\$id: ID!, \$content: ReactionContent!) { addReaction(input: {subjectId: \$id, content: \$content}) { clientMutationId } }"
     const val REMOVE_REACTION = "mutation(\$id: ID!, \$content: ReactionContent!) { removeReaction(input: {subjectId: \$id, content: \$content}) { clientMutationId } }"
 
+    private const val NOTE = "id databaseId body body_html: bodyHTML created_at: createdAt state user: author { $PERSON } viewerCanUpdate viewerCanDelete"
+
+    const val REVIEW = "query(\$owner: String!, \$name: String!, \$number: Int!, \$files: String, \$threads: String) { repository(owner: \$owner, name: \$name) { pullRequest(number: \$number) { " +
+        "id viewerDidAuthor state reviews(first: 1, states: [PENDING]) { nodes { id comments { totalCount } } } " +
+        "files(first: 100, after: \$files) { $PAGE nodes { path viewerViewedState } } " +
+        "reviewThreads(first: 100, after: \$threads) { $PAGE nodes { id path line startLine originalLine diffSide isResolved isOutdated viewerCanReply viewerCanResolve viewerCanUnresolve " +
+        "comments(first: 50) { nodes { $NOTE } } } } } } }"
+    const val PENDING = "query(\$owner: String!, \$name: String!, \$number: Int!) { repository(owner: \$owner, name: \$name) { pullRequest(number: \$number) { " +
+        "id viewerDidAuthor reviews(first: 1, states: [PENDING]) { nodes { id comments { totalCount } } } } } }"
+
+    // Without a review to put it in, GitHub starts one that only the person can see until it is sent.
+    const val ADD_NOTE = "mutation(\$pull: ID!, \$path: String!, \$body: String!, \$line: Int!, \$side: DiffSide!, \$startLine: Int, \$startSide: DiffSide) { " +
+        "addPullRequestReviewThread(input: {pullRequestId: \$pull, path: \$path, body: \$body, line: \$line, side: \$side, startLine: \$startLine, startSide: \$startSide}) { clientMutationId } }"
+    const val NOTE_NOW = "mutation(\$pull: ID!, \$threads: [DraftPullRequestReviewThread!]) { addPullRequestReview(input: {pullRequestId: \$pull, event: COMMENT, threads: \$threads}) { clientMutationId } }"
+    const val REPLY_IN_REVIEW = "mutation(\$thread: ID!, \$review: ID, \$body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: \$thread, pullRequestReviewId: \$review, body: \$body}) { clientMutationId } }"
+    const val EDIT_NOTE = "mutation(\$id: ID!, \$body: String!) { updatePullRequestReviewComment(input: {pullRequestReviewCommentId: \$id, body: \$body}) { clientMutationId } }"
+    const val DELETE_NOTE = "mutation(\$id: ID!) { deletePullRequestReviewComment(input: {id: \$id}) { clientMutationId } }"
+    const val RESOLVE = "mutation(\$id: ID!) { resolveReviewThread(input: {threadId: \$id}) { clientMutationId } }"
+    const val UNRESOLVE = "mutation(\$id: ID!) { unresolveReviewThread(input: {threadId: \$id}) { clientMutationId } }"
+    const val VIEWED = "mutation(\$pull: ID!, \$path: String!) { markFileAsViewed(input: {pullRequestId: \$pull, path: \$path}) { clientMutationId } }"
+    const val NOT_VIEWED = "mutation(\$pull: ID!, \$path: String!) { unmarkFileAsViewed(input: {pullRequestId: \$pull, path: \$path}) { clientMutationId } }"
+    const val SEND_REVIEW = "mutation(\$id: ID!, \$event: PullRequestReviewEvent!, \$body: String) { submitPullRequestReview(input: {pullRequestReviewId: \$id, event: \$event, body: \$body}) { clientMutationId } }"
+    const val NEW_REVIEW = "mutation(\$id: ID!, \$event: PullRequestReviewEvent!, \$body: String) { addPullRequestReview(input: {pullRequestId: \$id, event: \$event, body: \$body}) { clientMutationId } }"
+    const val DROP_REVIEW = "mutation(\$id: ID!) { deletePullRequestReview(input: {pullRequestReviewId: \$id}) { clientMutationId } }"
+
     const val SET_DISCUSSIONS = "mutation(\$id: ID!, \$on: Boolean!) { updateRepository(input: {repositoryId: \$id, hasDiscussionsEnabled: \$on}) { clientMutationId } }"
 }

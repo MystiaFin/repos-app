@@ -151,7 +151,7 @@ private fun Profile(user: JSONObject, login: String, reload: () -> Unit) {
 
 /** The year of small squares, one column for each week. It starts scrolled to today. */
 @Composable
-private fun Contributions(calendar: JSONObject) {
+fun Contributions(calendar: JSONObject) {
     val scheme = MaterialTheme.colorScheme
     val weeks = calendar.list("weeks").map { it.list("contributionDays") }
     Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), scheme.surfaceBright) {

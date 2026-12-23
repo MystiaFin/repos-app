@@ -116,6 +116,19 @@ fun MyIssuesScreen(screen: MyIssues) {
     }
 }
 
+@Composable
+fun MyCommitsScreen() {
+    val app = LocalApp.current
+    val pages = keep("pages") { Pages(app) { app.api!!.get("/search/commits?q=${q("author:${app.me}")}&sort=author-date&order=desc&per_page=${Pages.SIZE}&page=$it").obj.list("items") } }
+    Page("Commits", "Yours, in every repo") { padding ->
+        PagedList(pages, "No commits found.", Modifier.padding(padding)) { commit, pos ->
+            val repo = commit.need("repository").text("full_name")
+            val info = commit.need("commit")
+            Item(info.text("message").lineSequence().first(), "$repo · ${ago(info.at("author")?.str("date"))}", HistoryIcon, pos) { app.open(CommitView(repo, commit.text("sha"))) }
+        }
+    }
+}
+
 private fun newIssue(app: AppState, repo: String) {
     app.form = Form("New issue", fields = listOf(TextInput("Title", required = true), TextInput("Text", lines = 5)), ok = "Create") { a ->
         val made = app.api!!.post(path("/repos/", repo) + "/issues", json("title" to a.text(0), "body" to a.text(1))).obj
@@ -158,13 +171,18 @@ fun IssueScreen(screen: IssueView) {
             if (pull != null) {
                 posts += pages(api, "$repo/pulls/${screen.number}/reviews").filter { it.str("body_html") != null || it.str("state") in setOf("APPROVED", "CHANGES_REQUESTED") }
                     .onEach { it.put("created_at", it.str("submitted_at")).put("review", true) }
-                posts += pages(api, "$repo/pulls/${screen.number}/comments").onEach { it.put("line_note", true) }
+                // An answer is sorted right behind the comment it belongs to, whenever it was written.
+                val notes = pages(api, "$repo/pulls/${screen.number}/comments").onEach { it.put("line_note", true) }
+                val times = notes.associate { it.optLong("id") to it.str("created_at") }
+                posts += notes.onEach { note ->
+                    if (note.optLong("in_reply_to_id") in times) note.put("answer", true).put("sort", times[note.optLong("in_reply_to_id")] + "." + note.str("created_at"))
+                }
             }
             // These two only add to the page, so it is shown without them if they fail.
             posts += optional { pages(api, "$address/timeline").filter { event(it) != null }.onEach { it.put("event_line", true) } }.orEmpty()
             val checks = if (pull == null) emptyList() else optional { checksOf(api, screen.repo, pull.need("head").text("sha")) }.orEmpty()
             val home = app.repos[screen.repo]?.takeIf { it.has("permissions") } ?: optional { api.get(repo).obj.also { app.remember(it) } }
-            Talk(issue, pull, posts.sortedBy { it.str("created_at") }, checks, home?.at("permissions")?.let { it.optBoolean("push") || it.optBoolean("triage") } == true)
+            Talk(issue, pull, posts.sortedBy { it.str("sort") ?: it.str("created_at") }, checks, home?.at("permissions")?.let { it.optBoolean("push") || it.optBoolean("triage") } == true)
         }
     }
     val draft = keep("draft") { TextFieldState() }
@@ -227,6 +245,7 @@ fun IssueScreen(screen: IssueView) {
                 PostList(posts(app.me, now, screen.focus), screen.focus, screen.repo, scroll) { link ->
                     val key = link.lastPathSegment.orEmpty()
                     if (link.host == "react") return@PostList react(app, key, load::reload)
+                    if (link.host == "code") return@PostList app.open(PullFiles(screen.repo, screen.number, now.posts.firstOrNull { it.str("node_id") == key }?.text("path").orEmpty()))
                     if (link.host == "quote") {
                         val quoted = (listOf(now.issue) + now.posts).firstOrNull { it.str("node_id") == key }?.str("body") ?: return@PostList
                         draft.edit { append((if (length == 0) "" else "\n\n") + quoted.trim().lines().joinToString("\n") { "> $it" } + "\n\n") }
@@ -261,7 +280,16 @@ private fun posts(me: String, talk: Talk, focus: String): List<Pair<String, Stri
     when {
         it.has("event_line") -> "" to "<div class=event>${event(it)}</div>"
         it.has("review") -> post("pullrequestreview-$number", when (it.str("state")) { "APPROVED" -> "approved"; "CHANGES_REQUESTED" -> "asked for changes"; else -> "reviewed" })
-        it.has("line_note") -> post("discussion_r$number", "on ${it.str("path")}")
+        it.has("line_note") -> {
+            val id = "discussion_r$number"
+            // the last lines are the ones that the comment is about
+            val code = it.str("diff_hunk")?.lines()?.takeLast(4)?.joinToString("\n").orEmpty()
+            val answer = it.has("answer")
+            // a copy, because this runs again every time the page is drawn
+            val shown = JSONObject(it.toString())
+            if (!answer) shown.put("body_html", "<pre>${TextUtils.htmlEncode(code)}</pre>" + it.str("body_html").orEmpty())
+            id to postHtml(shown, id, focus, if (answer) null else "on ${it.str("path")}", tools = listOf(Tool("code", "Open in the code")), reply = answer)
+        }
         else -> post(
             "issuecomment-$number", null,
             if (talk.mayEdit || Face(it.at("user")).name == me) " · <a href='app://edit/$number'>Edit</a> · <a href='app://delete/$number'>Delete</a>" else "", listOf(Tool("quote", "Quote")),
@@ -361,7 +389,7 @@ private fun PullActions(app: AppState, screen: IssueView, pull: JSONObject, chec
     fun done(block: suspend () -> Unit): suspend () -> Unit = { block(); reload() }
     Group(
         null,
-        { Item("Files changed", "${count(pull.optInt("changed_files"), "file")} · +${pull.optInt("additions")} −${pull.optInt("deletions")}", FileIcon, it) { app.open(PullFiles(screen.repo, screen.number)) } },
+        { Item("Review the changes", "${count(pull.optInt("changed_files"), "file")} · +${pull.optInt("additions")} −${pull.optInt("deletions")}", FileIcon, it) { app.open(PullFiles(screen.repo, screen.number)) } },
         { Item(name, "into ${pull.at("base")?.str("ref")} · ${count(pull.optInt("commits"), "commit")}", BranchIcon, it) { app.open(PullCommits(screen.repo, screen.number)) } },
         pull.list("requested_reviewers").takeIf { it.isNotEmpty() }?.let { people -> { Item("Waiting for a review", people.joinToString { p -> p.text("login") }, Icons.Rounded.Person, it) } },
         if (checks.isEmpty()) null else ({
@@ -374,11 +402,8 @@ private fun PullActions(app: AppState, screen: IssueView, pull: JSONObject, chec
             ) { app.open(Checks(screen.repo, pull.need("head").text("sha"))) }
         }),
         if (!open) null else ({
-            Item("Review", "Approve, ask for changes, or comment", Icons.Rounded.Check, it) {
-                app.form = Form("Review", fields = listOf(Choice("", "Approve", listOf("Approve", "Ask for changes", "Comment")), TextInput("Text", lines = 3)), ok = "Send") { a ->
-                    val event = when (a.text(0)) { "Approve" -> "APPROVE"; "Comment" -> "COMMENT"; else -> "REQUEST_CHANGES" }
-                    done { app.api!!.post("$address/reviews", json("event" to event, "body" to a.text(1))) }()
-                }
+            Item("Finish review", "Approve, ask for changes, or comment", Icons.Rounded.Check, it) {
+                finishReview(app, screen.repo, screen.number, reload)
             }
         }),
         if (!open || pull.str("mergeable_state") != "behind") null else ({
@@ -407,14 +432,5 @@ private fun PullActions(app: AppState, screen: IssueView, pull: JSONObject, chec
         }
     }, Modifier.fillMaxWidth().padding(16.dp, 12.dp), enabled = pull.optBoolean("draft") || pull.str("mergeable_state") != "dirty") {
         Text(if (pull.optBoolean("draft")) "Mark as ready for review" else if (pull.str("mergeable_state") == "dirty") "Has conflicts" else "Merge")
-    }
-}
-
-@Composable
-fun PullFilesScreen(screen: PullFiles) {
-    val app = LocalApp.current
-    val load = keep("load") { Load(app) { app.api!!.all("${path("/repos/", screen.repo)}/pulls/${screen.number}/files") } }
-    Page("Files changed", "${screen.repo} #${screen.number}", flat = true) { padding ->
-        Loaded(load, Modifier.padding(padding)) { files -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) { diff(files) } }
     }
 }

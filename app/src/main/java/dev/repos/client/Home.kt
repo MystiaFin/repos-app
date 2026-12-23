@@ -210,6 +210,8 @@ private fun You(bar: @Composable () -> Unit) {
                     FilledTonalButton({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Change picture") }
                 }
                 val login = me.text("login")
+                val year = keep("year") { Load(app) { app.api!!.graph(Queries.USER, "login" to login).need("user").need("contributionsCollection").need("contributionCalendar") } }.value
+                if (year != null) Box(Modifier.padding(16.dp, 20.dp, 16.dp, 0.dp)) { Contributions(year) }
                 Group(
                     "People",
                     { Item("Followers", icon = Icons.Rounded.Person, pos = it, trailing = number(me.optInt("followers"))) { app.open(followers(login)) } },
@@ -218,6 +220,7 @@ private fun You(bar: @Composable () -> Unit) {
                 )
                 Group(
                     "Your work",
+                    { Item("Commits", icon = HistoryIcon, pos = it) { app.open(MyCommits) } },
                     { Item("Issues", icon = DotIcon, pos = it) { app.open(MyIssues(false)) } },
                     { Item("Pull requests", icon = PullIcon, pos = it) { app.open(MyIssues(true)) } },
                     { Item("Discussions", icon = TalkIcon, pos = it) { app.open(MyDiscussions) } },

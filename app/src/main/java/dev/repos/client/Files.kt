@@ -292,7 +292,7 @@ fun FileScreen(screen: FileView) {
                 }
                 extension in IMAGES -> Picture(file.bytes)
                 file.text == null -> Message("This is not a text file (${size(file.bytes.size.toLong())}). You can save it to your phone.")
-                else -> Code(file.text)
+                else -> Code(file.text, name)
             }
         }
     }
@@ -316,7 +316,8 @@ private fun Picture(bytes: ByteArray) {
 val CodeStyle = TextStyle(fontFamily = Mono, fontSize = 12.sp, lineHeight = 18.sp)
 
 @Composable
-fun Code(text: String) {
+fun Code(text: String, file: String = "") {
+    val scheme = MaterialTheme.colorScheme
     val lines = remember(text) { text.lines() }
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(0.dp, 8.dp, 12.dp, 48.dp)) {
@@ -324,7 +325,7 @@ fun Code(text: String) {
                 Row {
                     // copied code must not have the numbers in it
                     DisableSelection { Text("${i + 1}", Modifier.width(44.dp).padding(end = 10.dp), MaterialTheme.colorScheme.outline, style = CodeStyle, textAlign = TextAlign.End) }
-                    Text(line, Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, style = CodeStyle)
+                    Text(remember(line, scheme) { paint(line, file, scheme) }, Modifier.weight(1f), scheme.onSurface, style = CodeStyle)
                 }
             }
         }
