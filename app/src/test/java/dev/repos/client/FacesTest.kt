@@ -89,7 +89,7 @@ class FacesTest {
         File("/tmp/shots/posts.html").writeText(html)
         for (who in listOf("ann", "bob", "me")) assertTrue(who, "/$who?v=4&amp;s=120&quot;)'></i>" in html && "href='app://user/$who'" in html)
         assertTrue("G</span>" in html && ">ghost</a>" in html)
-        assertEquals("only my own comment can be edited", listOf("app://edit/6"), Regex("app://edit/\\d+").findAll(html).map { it.value }.toList())
+        assertEquals("in my own repo I can edit all of them", listOf("app://edit/5", "app://edit/6", "app://edit/7"), Regex("app://edit/\\d+").findAll(html).map { it.value }.toList())
     }
 
     @Test fun showsALetterForCommitsWithoutAnAccount() {

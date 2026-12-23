@@ -47,7 +47,7 @@ class LinksTest {
                 p == "/repos/me/nice-app/releases/tags/v1" -> ok(json("id" to 11))
                 p == "/repos/me/nice-app/releases/latest" -> ok(json("id" to 12))
                 p.startsWith("/repos/me/nice-app/releases/tags/") -> ok(json(), 404)
-                p == "/users/ann" || p == "/users/acme" -> ok(json("login" to p.substringAfterLast('/')))
+                p in listOf("/users/ann", "/users/acme", "/users/me") -> ok(json("login" to p.substringAfterLast('/')))
                 p.startsWith("/users/") -> ok(json(), 404)
                 p.endsWith("/issues/7") -> ok(json("number" to 7, "title" to "Linked issue", "state" to "open", "user" to json("login" to "ann"), "created_at" to time, "body_html" to "<p>Top</p>"))
                 p.endsWith("/issues/7/comments") -> ok(JSONArray(listOf(post(1, "First"), post(2, "Second"), post(3, "Third"))))

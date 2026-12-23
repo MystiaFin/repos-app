@@ -361,7 +361,7 @@ private fun PullActions(app: AppState, screen: IssueView, pull: JSONObject, chec
     fun done(block: suspend () -> Unit): suspend () -> Unit = { block(); reload() }
     Group(
         null,
-        { Item("Files changed", "${pull.optInt("changed_files")} files · +${pull.optInt("additions")} −${pull.optInt("deletions")}", FileIcon, it) { app.open(PullFiles(screen.repo, screen.number)) } },
+        { Item("Files changed", "${count(pull.optInt("changed_files"), "file")} · +${pull.optInt("additions")} −${pull.optInt("deletions")}", FileIcon, it) { app.open(PullFiles(screen.repo, screen.number)) } },
         { Item(name, "into ${pull.at("base")?.str("ref")} · ${count(pull.optInt("commits"), "commit")}", BranchIcon, it) { app.open(PullCommits(screen.repo, screen.number)) } },
         pull.list("requested_reviewers").takeIf { it.isNotEmpty() }?.let { people -> { Item("Waiting for a review", people.joinToString { p -> p.text("login") }, Icons.Rounded.Person, it) } },
         if (checks.isEmpty()) null else ({
