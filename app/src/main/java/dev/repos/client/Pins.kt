@@ -1,7 +1,9 @@
 package dev.repos.client
 
 import android.content.SharedPreferences
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +31,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -108,25 +112,28 @@ fun PinnedList(repos: List<JSONObject>, state: LazyListState, header: @Composabl
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().pointerInput(Unit) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { finger ->
-                        // rows are measured from the end of the space at the top
-                        val y = finger.y + state.layoutInfo.viewportStartOffset
-                        val row = state.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }
-                        val repo = row?.let { info -> all.firstOrNull { "repo:${it.text("full_name")}" == info.key } }
-                        if (repo != null) {
-                            top = row.offset.toFloat()
-                            height = row.size.toFloat()
-                            held = repo
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                awaitEachGesture {
+                    val finger = awaitLongPressOrCancellation(awaitFirstDown(requireUnconsumed = false).id) ?: return@awaitEachGesture
+                    // rows are measured from the end of the space at the top
+                    val y = finger.position.y + state.layoutInfo.viewportStartOffset
+                    val row = state.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }
+                    val repo = row?.let { info -> all.firstOrNull { "repo:${it.text("full_name")}" == info.key } } ?: return@awaitEachGesture
+                    top = row.offset.toFloat()
+                    height = row.size.toFloat()
+                    held = repo
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    try {
+                        while (true) {
+                            // The first pass comes before scrolling, pulling to refresh and tapping, so that none of them can take the finger away.
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == finger.id } ?: break
+                            top += change.positionChange().y
+                            change.consume()
+                            if (!change.pressed) break
+                            place()
                         }
-                    },
-                    onDragEnd = { held = null; app.pins.save() }, onDragCancel = { held = null; app.pins.save() },
-                ) { change, by ->
-                    if (held != null) {
-                        change.consume()
-                        top += by.y
-                        place()
+                    } finally {
+                        held = null
+                        app.pins.save()
                     }
                 }
             },
