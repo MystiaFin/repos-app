@@ -1,5 +1,7 @@
 package dev.repos.client
 
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.text.selection.DisableSelection
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -96,6 +98,7 @@ fun FolderScreen(screen: Folder) {
     Page(
         screen.path.substringAfterLast('/').ifEmpty { screen.repo.substringAfter('/') }, screen.ref, flat = true,
         actions = {
+            if (screen.path.isEmpty()) IconButton({ app.open(FindFile(screen.repo, screen.ref)) }) { Icon(Icons.Rounded.Search, "Find a file") }
             if (screen.path.isEmpty()) IconButton({
                 app.act {
                     val names = app.api!!.all(path("/repos/", screen.repo) + "/branches").map { it.text("name") }
@@ -270,6 +273,7 @@ fun FileScreen(screen: FileView) {
         if (file.html != null) TextButton({ source.value = !source.value }) { Text(if (source.value) "Preview" else "Source") }
         if (canWrite && file.text != null) IconButton({ app.open(Editor(screen.repo, screen.ref, screen.path, file.sha, file.text)) }) { Icon(Icons.Rounded.Edit, "Edit") }
         Menu(
+            if (file.text != null) "Copy everything" to { context.copy(file.text) } else null,
             "Save to phone" to { save.launch(name) },
             "History" to { app.open(Commits(screen.repo, screen.ref, screen.path)) },
             if (canWrite) "Rename or move" to { app.form = moveForm(app, screen.repo, screen.ref, screen.path) } else null,
@@ -318,9 +322,31 @@ fun Code(text: String) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(0.dp, 8.dp, 12.dp, 48.dp)) {
             itemsIndexed(lines) { i, line ->
                 Row {
-                    Text("${i + 1}", Modifier.width(44.dp).padding(end = 10.dp), MaterialTheme.colorScheme.outline, style = CodeStyle, textAlign = TextAlign.End)
+                    // copied code must not have the numbers in it
+                    DisableSelection { Text("${i + 1}", Modifier.width(44.dp).padding(end = 10.dp), MaterialTheme.colorScheme.outline, style = CodeStyle, textAlign = TextAlign.End) }
                     Text(line, Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, style = CodeStyle)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun FindFileScreen(screen: FindFile) {
+    val app = LocalApp.current
+    val words = keep("words") { TextFieldState() }
+    val load = keep("load") {
+        Load(app) { app.api!!.get("${path("/repos/", screen.repo)}/git/trees/${q(screen.ref)}?recursive=1").obj.list("tree").filter { it.str("type") == "blob" }.map { it.text("path") } }
+    }
+    Page("Find a file", "${screen.repo} · ${screen.ref}", flat = true) { padding ->
+        Loaded(load, Modifier.padding(padding)) { files ->
+            val asked = words.text.trim().split(' ').filter { it.isNotEmpty() }
+            // a match in the name itself is nearly always the wanted one
+            val found = files.filter { file -> asked.all { file.contains(it, true) } }.sortedBy { file -> if (asked.all { file.substringAfterLast('/').contains(it, true) }) 0 else 1 }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item { Finder(words, "File name") }
+                itemsIndexed(found) { i, file -> Item(file.substringAfterLast('/'), file.substringBeforeLast('/', "").ifEmpty { null }, FileIcon, Pos(i, found.size)) { app.open(FileView(screen.repo, screen.ref, file)) } }
+                if (found.isEmpty()) item { Message("Nothing found.") }
             }
         }
     }

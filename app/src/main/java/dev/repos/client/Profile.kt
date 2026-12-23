@@ -84,7 +84,12 @@ fun UserScreen(screen: UserView) {
             user
         }
     }
-    val pages = keep("pages") { Pages(app) { app.api!!.get("$address/repos?sort=pushed&per_page=${Pages.SIZE}&page=$it").arr.objects() } }
+    val pages = keep("pages") { Pages(app) {
+            // The address for people leaves out the private repos of an organization.
+            val user = load.value ?: app.api!!.get(address).obj
+            val list = if (user.str("type") == "Organization") path("/orgs/", screen.login) else address
+            app.api!!.get("$list/repos?sort=pushed&per_page=${Pages.SIZE}&page=$it").arr.objects()
+        } }
     Page(screen.login, load.value?.str("name")) { padding ->
         PagedList(pages, "No public repos.", Modifier.padding(padding), {
             val user = load.value

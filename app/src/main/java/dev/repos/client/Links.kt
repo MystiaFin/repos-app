@@ -76,6 +76,8 @@ fun addressOf(screen: Screen): String? {
         is CommitView -> repo(screen.repo, "/commit/", screen.sha)
         is IssueList -> repo(screen.repo, if (screen.pulls) "/pulls" else "/issues")
         is IssueView -> repo(screen.repo, if (screen.pull) "/pull/" else "/issues/", "${screen.number}")
+        is PullCommits -> repo(screen.repo, "/pull/", "${screen.number}", "/commits")
+        is Checks -> repo(screen.repo, "/commit/", screen.sha, "/checks")
         is PullFiles -> repo(screen.repo, "/pull/", "${screen.number}", "/files")
         is DiscussionList -> repo(screen.repo, "/discussions")
         is DiscussionView -> repo(screen.repo, "/discussions/", "${screen.number}")
@@ -89,7 +91,9 @@ fun addressOf(screen: Screen): String? {
     }
 }
 
-/** Opens Android's own sheet, which also has a button to copy the link. */
+fun Context.copy(text: String) = getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", text))
+
+/** Opens Android's own list of apps to send something to. */
 fun Context.share(address: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)
     startActivity(Intent.createChooser(send, null))

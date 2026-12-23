@@ -189,7 +189,7 @@ fun DiscussionScreen(screen: DiscussionView) {
     var replyTo by keep("replyTo") { mutableStateOf<JSONObject?>(null) }
     val info = load.value?.info
     val id = info?.text("node_id").orEmpty()
-    suspend fun change(query: String, vararg values: Pair<String, Any?>) { app.api!!.graph(query, *values); load.reload() }
+    suspend fun change(query: String, vararg values: Pair<String, Any?>) { app.api!!.graph(query, *values); load.reload(); app.reloadLists() }
 
     Page("#${screen.number}", screen.repo, flat = true, actions = {
         if (info != null) Menu(

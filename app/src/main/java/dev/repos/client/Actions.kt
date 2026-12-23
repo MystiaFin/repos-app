@@ -1,5 +1,7 @@
 package dev.repos.client
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,13 +19,16 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
 @Composable
-private fun RunBadge(run: JSONObject) {
+fun RunBadge(run: JSONObject) {
     val scheme = MaterialTheme.colorScheme
     val (text, color) = if (run.str("status") != "completed") (if (run.str("status") == "in_progress") "Running" else "Waiting") to scheme.tertiary
     else when (run.str("conclusion")) {
         "success" -> "Passed" to scheme.primary
         "failure", "timed_out", "startup_failure" -> "Failed" to scheme.error
         "cancelled" -> "Cancelled" to scheme.secondary
+        "action_required" -> "Needs approval" to scheme.error
+        "neutral" -> "Neutral" to scheme.secondary
+        "stale" -> "Out of date" to scheme.secondary
         else -> "Skipped" to scheme.secondary
     }
     Badge(text, color)
@@ -111,14 +116,17 @@ fun RunScreen(screen: RunView) {
     }
 }
 
+private val Stamp = Regex("^\uFEFF?\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z ")
+private val Colors = Regex("\u001B\\[[\\d;]*m")
+
 @Composable
 fun JobLogScreen(screen: JobLog) {
     val app = LocalApp.current
     val load = keep("load") {
         Load(app) {
             // Each line starts with a long timestamp that only takes up room on a phone.
-            app.api!!.get("${path("/repos/", screen.repo)}/actions/jobs/${screen.id}/logs").text.lineSequence()
-                .joinToString("\n") { it.replace(Regex("^\uFEFF?\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z "), "").replace(Regex("\u001B\\[[\\d;]*m"), "") }
+            val log = app.api!!.get("${path("/repos/", screen.repo)}/actions/jobs/${screen.id}/logs")
+            withContext(Dispatchers.Default) { log.text.lineSequence().joinToString("\n") { it.replace(Stamp, "").replace(Colors, "") } }
         }
     }
     Page(screen.name, "Log", flat = true) { padding -> Loaded(load, Modifier.padding(padding)) { Code(it) } }

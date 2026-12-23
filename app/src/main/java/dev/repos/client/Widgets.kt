@@ -126,7 +126,17 @@ fun Page(
     val navigation = @Composable { if (goBack != null) IconButton(goBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } }
     val context = LocalContext.current
     val buttons: @Composable RowScope.() -> Unit = {
-        if (link != null) IconButton({ context.share(link) }) { Icon(ShareIcon, "Share") }
+        if (link != null) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                IconButton({ open = true }) { Icon(ShareIcon, "Share") }
+                DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large) {
+                    DropdownMenuItem({ Text("Share link") }, { open = false; context.share(link) })
+                    DropdownMenuItem({ Text("Copy link") }, { open = false; context.copy(link) })
+                    DropdownMenuItem({ Text("Open in browser") }, { open = false; context.browse(link) })
+                }
+            }
+        }
         actions()
     }
     val heading = @Composable { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -224,9 +234,17 @@ fun rememberDownload(): (name: String, address: String, accept: String) -> Unit 
     val context = LocalContext.current
     val wanted = keep("download") { arrayOf("", "") }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) app.act {
-            app.api!!.download(wanted[0], context.contentResolver.openOutputStream(uri)!!, wanted[1])
-            app.toast("Saved to your phone")
+        // This can take minutes, so it does not go through act, which would block every other button.
+        if (uri != null) app.scope.launch {
+            app.toast("Downloading…")
+            try {
+                app.api!!.download(wanted[0], context.contentResolver.openOutputStream(uri)!!, wanted[1])
+                app.toast("Saved to your phone")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                app.toast(app.failed(e))
+            }
         }
     }
     return { name, address, accept -> wanted[0] = address; wanted[1] = accept; launcher.launch(name) }
@@ -284,7 +302,7 @@ fun <T : Any> Loaded(load: Load<T>, modifier: Modifier = Modifier, content: @Com
 @Composable
 fun PagedList(pages: Pages, empty: String, modifier: Modifier = Modifier, header: @Composable (() -> Unit)? = null, refresh: () -> Unit = pages::reload, row: @Composable (JSONObject, Pos) -> Unit) {
     val state = keep("scroll${System.identityHashCode(pages)}") { LazyListState() }
-    Refreshable(pages.loading && pages.items.isNotEmpty(), refresh, modifier) {
+    Refreshable(pages.loading && pages.page == 1 && pages.items.isNotEmpty(), refresh, modifier) {
         LazyColumn(Modifier.fillMaxSize(), state, ListPadding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (header != null) item { header() }
             itemsIndexed(pages.items) { i, it -> row(it, Pos(i, pages.items.size)) }
@@ -360,7 +378,8 @@ fun FormDialog(form: Form) {
     }
     val ready = !busy && form.fields.withIndex().all { (i, f) -> f !is TextInput || !f.required || (answers[i] as TextFieldState).text.isNotBlank() }
     AlertDialog(
-        onDismissRequest = { if (!busy) app.form = null },
+        // A tap next to the dialog must not throw away what was written.
+        onDismissRequest = { if (!busy && !answers.withIndex().any { (i, a) -> a is TextFieldState && a.text.toString() != (form.fields[i] as TextInput).value }) app.form = null },
         title = { Text(form.title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {

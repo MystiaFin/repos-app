@@ -1,5 +1,6 @@
 package dev.repos.client
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.os.Bundle
 import android.os.SystemClock
 import android.app.Activity
@@ -88,6 +89,10 @@ data class Stars(val login: String) : Screen
 data class UserGists(val login: String) : Screen
 data class RepoOptions(val repo: String) : Screen
 data class Tags(val repo: String) : Screen
+/** Every file of a branch in one list, to find one by its name. */
+data class FindFile(val repo: String, val ref: String) : Screen
+data class PullCommits(val repo: String, val number: Int) : Screen
+data class Checks(val repo: String, val sha: String) : Screen
 data class MyIssues(val pulls: Boolean) : Screen
 data object MyDiscussions : Screen
 data class DiscussionList(val repo: String) : Screen
@@ -103,7 +108,18 @@ data class CommitView(val repo: String, val sha: String) : Screen
 class Entry(val screen: Screen, val outside: Boolean = false) {
     val kept = HashMap<String, Any>()
 
+    /** Names the place where Compose keeps the scroll positions of this screen. */
+    val id = ids++
+
+    /** Loads again what is older than a minute, for when the person comes back to it. */
+    fun freshen() {
+        val old = SystemClock.elapsedRealtime() - 60_000
+        kept.values.toList().forEach { if (it is Load<*> && it.at < old) it.reload() else if (it is Pages && it.at < old) it.reload() }
+    }
+
     fun reload() = kept.values.toList().forEach { if (it is Load<*>) it.reload() else if (it is Pages) it.reload() }
+
+    private companion object { var ids = 0 }
 }
 
 class AppState(private val store: TokenStore, private val base: String = Api.PUBLIC, val web: WebSession) {
@@ -203,6 +219,9 @@ class AppState(private val store: TokenStore, private val base: String = Api.PUB
         return repos.filter { (name, repo) -> name in names || repo.at("owner")?.str("login") == me }.values.toList()
     }
 
+    /** Lists that are open behind this screen would otherwise still show an issue as it was before. */
+    fun reloadLists() = stack.dropLast(1).filter { it.screen is IssueList || it.screen is MyIssues || it.screen is DiscussionList || it.screen is MyDiscussions }.forEach { it.reload() }
+
     fun toast(message: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(message) } }
 
     /** Turns a failure into words, and ends the session when GitHub no longer accepts the token. */
@@ -212,7 +231,7 @@ class AppState(private val store: TokenStore, private val base: String = Api.PUB
     }
 
     fun act(block: suspend () -> Unit) {
-        if (busy) return
+        if (busy) return toast("Wait a moment, the last thing is still being sent.")
         busy = true
         scope.launch {
             try {
@@ -237,11 +256,13 @@ class Load<T : Any>(private val app: AppState, private val block: suspend () -> 
     var value by mutableStateOf<T?>(null)
     var error by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
+    var at = 0L
     private var job: Job? = null
 
     init { reload() }
 
     fun reload() {
+        at = SystemClock.elapsedRealtime()
         job?.cancel()
         loading = true
         error = null
@@ -269,6 +290,7 @@ class Pages(
     var loading by mutableStateOf(false)
     var done by mutableStateOf(false)
     var page by mutableIntStateOf(1)
+    var at = SystemClock.elapsedRealtime()
     private var job: Job? = null
 
     init { more() }
@@ -295,6 +317,7 @@ class Pages(
 
     fun reload() {
         job?.cancel()
+        at = SystemClock.elapsedRealtime()
         page = 1
         done = false
         loading = false
@@ -395,10 +418,11 @@ private fun Screens(app: AppState) {
     var last by remember { mutableIntStateOf(depth) }
     val way = if (depth >= last) 1 else -1
     LaunchedEffect(depth) { last = depth }
+    val places = rememberSaveableStateHolder()
     AnimatedContent(app.stack.last(), transitionSpec = {
         (slideInHorizontally(move) { way * it / 5 } + fadeIn(fade)) togetherWith (slideOutHorizontally(move) { -way * it / 5 } + fadeOut(fade))
     }, label = "screen") { entry ->
-        CompositionLocalProvider(LocalEntry provides entry) { Show(entry.screen) }
+        places.SaveableStateProvider(entry.id) { CompositionLocalProvider(LocalEntry provides entry) { Show(entry.screen) } }
     }
 }
 
@@ -421,6 +445,9 @@ private fun Show(screen: Screen) = when (screen) {
     is UserGists -> GistListScreen(screen.login)
     is RepoOptions -> RepoOptionsScreen(screen)
     is Tags -> TagsScreen(screen)
+    is FindFile -> FindFileScreen(screen)
+    is PullCommits -> PullCommitsScreen(screen)
+    is Checks -> ChecksScreen(screen)
     is MyIssues -> MyIssuesScreen(screen)
     MyDiscussions -> MyDiscussionsScreen()
     is DiscussionList -> DiscussionListScreen(screen)

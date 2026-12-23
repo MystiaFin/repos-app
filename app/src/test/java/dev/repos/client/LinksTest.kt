@@ -47,7 +47,7 @@ class LinksTest {
                 p == "/repos/me/nice-app/releases/tags/v1" -> ok(json("id" to 11))
                 p == "/repos/me/nice-app/releases/latest" -> ok(json("id" to 12))
                 p.startsWith("/repos/me/nice-app/releases/tags/") -> ok(json(), 404)
-                p == "/users/ann" -> ok(json("login" to "ann"))
+                p == "/users/ann" || p == "/users/acme" -> ok(json("login" to p.substringAfterLast('/')))
                 p.startsWith("/users/") -> ok(json(), 404)
                 p.endsWith("/issues/7") -> ok(json("number" to 7, "title" to "Linked issue", "state" to "open", "user" to json("login" to "ann"), "created_at" to time, "body_html" to "<p>Top</p>"))
                 p.endsWith("/issues/7/comments") -> ok(JSONArray(listOf(post(1, "First"), post(2, "Second"), post(3, "Third"))))
@@ -173,7 +173,7 @@ class LinksTest {
     @Test fun everyPageCanBeShared() {
         val app = state()
         ui.setContent { Root(app) }; see("nice-app"); ui.runOnUiThread { app.open(Repo("me/nice-app")) }
-        see("Pull requests"); ui.onNodeWithContentDescription("Share").performClick(); ui.waitForIdle()
+        see("Pull requests"); ui.onNodeWithContentDescription("Share").performClick(); see("Copy link"); ui.onNodeWithText("Share link").performClick(); ui.waitForIdle()
         val sheet = shadowOf(ui.activity as Activity).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, sheet.action)
         assertEquals("https://github.com/me/nice-app", sheet.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT))

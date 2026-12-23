@@ -1,5 +1,8 @@
 package dev.repos.client
 
+import androidx.compose.material3.Badge as CountBadge
+import androidx.compose.material3.BadgedBox
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,11 +55,16 @@ import org.json.JSONObject
 fun HomeScreen() {
     val app = LocalApp.current
     var tab by keep("tab") { mutableStateOf("Repos") }
+    val entry = LocalEntry.current
+    LifecycleResumeEffect(tab) { entry.freshen(); onPauseOrDispose { } }
+    val unread = keep("unread") { Load(app) { app.api!!.get("/notifications?per_page=50").arr.length() } }.value ?: 0
     val bar = @Composable {
         ShortNavigationBar {
             listOf("Repos" to Icons.Rounded.Home, "Inbox" to Icons.Rounded.Notifications, "Search" to Icons.Rounded.Search, "You" to Icons.Rounded.Person)
                 .forEach { (name, icon) -> ShortNavigationBarItem(tab == name, { tab = name }, {
-                    if (name == "You" && app.me.isNotEmpty()) Avatar(app.me, app.face, 24.dp, app.picture) else Icon(icon, null)
+                    if (name == "You" && app.me.isNotEmpty()) Avatar(app.me, app.face, 24.dp, app.picture)
+                    else if (name == "Inbox" && unread > 0) BadgedBox({ CountBadge { Text(if (unread < 50) "$unread" else "50+") } }) { Icon(icon, null) }
+                    else Icon(icon, null)
                 }, { Text(name) }) }
         }
     }
@@ -80,33 +88,50 @@ fun Finder(state: TextFieldState, hint: String, submit: (() -> Unit)? = null) = 
     ),
 )
 
+/** Why GitHub sent a notification. The reasons that say nothing useful are left out. */
+private val reasons = mapOf(
+    "mention" to "mentioned you", "team_mention" to "mentioned your team", "review_requested" to "wants your review", "assign" to "assigned to you", "author" to "yours",
+    "comment" to "you commented", "ci_activity" to "checks", "approval_requested" to "needs your approval", "security_alert" to "security", "invitation" to "invitation",
+)
+
 @Composable
 private fun Inbox(bar: @Composable () -> Unit) {
     val app = LocalApp.current
+    val entry = LocalEntry.current
     var all by keep("inboxAll") { mutableStateOf("Unread") }
     val pages = keep("inbox$all") {
-        val everything = all == "All"
-        Pages(app) { app.api!!.get("/notifications?all=$everything&per_page=${Pages.SIZE}&page=$it").arr.objects() }
+        val which = when (all) { "All" -> "all=true"; "Taking part" -> "all=false&participating=true"; else -> "all=false" }
+        Pages(app) { app.api!!.get("/notifications?$which&per_page=${Pages.SIZE}&page=$it").arr.objects() }
     }
     Page("Inbox", bottom = bar, actions = {
         IconButton({
-            app.form = Form("Mark everything as read?", ok = "Mark as read") { app.api!!.put("/notifications", json("read" to true)); pages.reload() }
+            app.form = Form("Mark everything as read?", ok = "Mark as read") { app.api!!.put("/notifications", json("read" to true)); entry.reload() }
         }) { Icon(Icons.Rounded.Check, "Mark all as read") }
     }) { padding ->
-        PagedList(pages, "Nothing new.", Modifier.padding(padding), { Chips(listOf("Unread", "All"), all) { all = it } }) { note, pos ->
+        PagedList(pages, "Nothing new.", Modifier.padding(padding), { Chips(listOf("Unread", "Taking part", "All"), all) { all = it } }) { note, pos ->
             val subject = note.need("subject")
             val repo = note.need("repository").text("full_name")
             val kind = subject.str("type")
             Item(
-                subject.text("title"), "$repo · ${ago(note.str("updated_at"))}",
+                subject.text("title"), listOfNotNull(repo, reasons[note.str("reason")], ago(note.str("updated_at")).ifEmpty { null }).joinToString(" · "),
                 when (kind) { "PullRequest" -> PullIcon; "Issue" -> DotIcon; "Commit" -> HistoryIcon; "Release" -> TagIcon; "Discussion" -> TalkIcon; else -> Icons.Rounded.Notifications },
                 pos, badge = if (note.optBoolean("unread")) ({ Badge("New", MaterialTheme.colorScheme.primary) }) else null,
                 face = Face(note.need("repository").at("owner")),
+                trailing = {
+                    val thread = "/notifications/threads/${note.text("id")}"
+                    fun handle(message: String, send: suspend (Api) -> Unit) = app.act { send(app.api!!); app.toast(message); entry.reload() }
+                    Menu(
+                        "Done" to { handle("Removed from your inbox") { it.delete(thread) } },
+                        if (note.optBoolean("unread")) "Mark as read" to { handle("Marked as read") { it.patch(thread, JSONObject()) } } else null,
+                        "Mute" to { handle("You won't hear about this again") { it.put("$thread/subscription", json("ignored" to true)); it.delete(thread) } },
+                        "Open repo" to { app.open(Repo(repo)) },
+                    )
+                },
             ) {
                 val unread = note.optBoolean("unread")
                 suspend fun read() {
                     app.api!!.patch("/notifications/threads/${note.text("id")}", JSONObject())
-                    pages.reload()
+                    entry.reload()
                 }
                 if (kind == "Discussion") return@Item app.act {
                     app.open(app.discussionCalled(subject.text("title"), repo))
