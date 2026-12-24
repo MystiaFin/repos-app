@@ -154,7 +154,7 @@ class DeviceTest {
         ui.waitUntil(20_000) { ui.onAllNodes(hasText("shell")).fetchSemanticsNodes().isNotEmpty() }
         ui.runOnUiThread { app.open(FileView("me/shell", "main", "send.rs")) }
         ui.waitUntil(20_000) { ui.onAllNodes(hasText("use std::env;")).fetchSemanticsNodes().isNotEmpty() }
-        SystemClock.sleep(2_000)
+        SystemClock.sleep(8_000)
 
         val picture = File(ui.activity.getExternalFilesDir(null), "72-code.png")
 
