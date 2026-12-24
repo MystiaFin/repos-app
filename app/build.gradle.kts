@@ -33,7 +33,7 @@ android {
         release {
             isMinifyEnabled = true
             // the parsers are built for every kind of chip, and phones since android 10 nearly all have this one
-            ndk { abiFilters += "arm64-v8a" }
+            ndk { abiFilters += "x86_64" }
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")

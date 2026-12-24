@@ -78,7 +78,8 @@ private fun parseColors(text: String, file: String): List<List<CodeSpan>>? {
         val language = findLanguage(ending) ?: return null
 
         highlightLines(text, language)
-    } catch (_: LinkageError) {
+    } catch (e: LinkageError) {
+        android.util.Log.i("DEVICE", "failed $e")
         return null
     }
 
@@ -227,3 +228,5 @@ private fun guessKind(part: String, text: String, after: Int): CodeKind? {
         else -> null
     }
 }
+
+fun findLanguageWorks(end: String): String = try { "${parseColors("a", "a.$end") != null}" } catch (e: Throwable) { "$e" }

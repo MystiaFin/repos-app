@@ -357,6 +357,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Thread {
+            for (end in listOf("rs", "kt", "java", "go", "py", "rb", "swift", "js", "ts", "tsx", "html", "css", "xml", "json", "yml", "toml", "sh")) {
+                val lines = kotlinx.coroutines.runBlocking { readColors("\n/* a\n b */ fn x() { \"s\" }\n<a b='c'>1</a>\n", "a.$end") }
+                android.util.Log.i("DEVICE", "$end parsed ${findLanguageWorks(end)} spans ${lines.sumOf { it.size }}")
+            }
+            android.util.Log.i("DEVICE", "all done")
+        }.start()
         enableEdgeToEdge()
         app = AppState(KeystoreTokenStore(applicationContext), web = WebSession(KeystoreTokenStore(applicationContext, "web")), pins = Pins(getSharedPreferences("pins", MODE_PRIVATE)), readmes = Readmes(File(cacheDir, "readmes")))
         val crashes = CrashLog(applicationContext)
