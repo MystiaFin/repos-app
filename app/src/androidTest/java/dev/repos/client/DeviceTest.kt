@@ -65,12 +65,16 @@ class DeviceTest {
         val end = SystemClock.uptimeMillis() + 20_000
 
         while (SystemClock.uptimeMillis() < end) {
+            // android keeps old copies of what is on the screen
+            phone.uiAutomation.clearCache()
+
             findText(phone.uiAutomation.rootInActiveWindow, text)?.let { return it }
 
             SystemClock.sleep(100)
         }
 
-        error("$text is not on the screen")
+        savePicture("74-missing")
+        error("$text is not on the screen. pins ${app.pins.names.toList()}, repos ${app.repos.keys.toList()}")
     }
 
     // far is in pixels. a real finger is never quite still, so this one shakes while it holds

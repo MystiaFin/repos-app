@@ -3,8 +3,7 @@ package dev.repos.client
 import android.content.SharedPreferences
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -138,9 +137,7 @@ fun PinnedList(repos: List<JSONObject>, state: LazyListState, header: @Composabl
         LazyColumn(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitEachGesture {
-                    val finger = awaitFirstDown(requireUnconsumed = false)
-
-                    if (!awaitHold(finger)) return@awaitEachGesture
+                    val finger = awaitLongPressOrCancellation(awaitFirstDown(requireUnconsumed = false).id) ?: return@awaitEachGesture
 
                     // rows are measured from the end of the space at the top
                     val y = finger.position.y + state.layoutInfo.viewportStartOffset
@@ -188,25 +185,3 @@ fun PinnedList(repos: List<JSONObject>, state: LazyListState, header: @Composabl
 
 @Composable
 private fun Title(text: String) = Text(text, Modifier.padding(4.dp, 10.dp, 4.dp, 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-
-/*
- * true when the finger stayed down in one place long enough. compose has awaitLongPressOrCancellation
- * for this, but that gives up as soon as a row uses the touch for its own tap, which every row does
- */
-private suspend fun AwaitPointerEventScope.awaitHold(finger: PointerInputChange): Boolean {
-    val gaveUp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-        while (true) {
-            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
-            val current = changes.firstOrNull { it.id == finger.id } ?: break
-            val moved = (current.position - finger.position).getDistance()
-
-            // moving means scrolling, and a second finger means something else altogether
-            if (!current.pressed || moved > viewConfiguration.touchSlop || changes.size > 1) break
-        }
-
-        true
-    }
-
-    // nothing comes back when the time ran out first
-    return gaveUp == null
-}
