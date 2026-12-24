@@ -9,7 +9,7 @@ import org.json.JSONObject
 // the whole file before and after a change, as one list of lines each
 private class BothSides(val old: List<String>, val new: List<String>)
 
-private class SideColors(val old: List<List<CodeSpan>>, val new: List<List<CodeSpan>>)
+private class SideColors(val sides: BothSides, val old: List<List<CodeSpan>>, val new: List<List<CodeSpan>>)
 
 /*
  * colors for the lines of a change. a patch has only pieces of a file, where a parser can't tell
@@ -30,7 +30,7 @@ class DiffColors(private val app: AppState, private val repo: String) {
                 val old = readColors(sides.old.joinToString("\n"), name)
                 val new = readColors(sides.new.joinToString("\n"), name)
 
-                ready[name] = SideColors(old, new)
+                ready[name] = SideColors(sides, old, new)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -42,10 +42,16 @@ class DiffColors(private val app: AppState, private val repo: String) {
 
     // null while the real ones are not there
     fun of(name: String, line: DiffLine): List<CodeSpan>? {
-        val sides = ready[name] ?: return null
-        val side = if (line.kind == '-') sides.old else sides.new
+        val colors = ready[name] ?: return null
+        val isOld = line.kind == '-'
+        val texts = if (isOld) colors.sides.old else colors.sides.new
 
-        return side.getOrNull(line.number - 1)
+        // a branch can move on while the change is open, and then the colors belong to other text
+        if (texts.getOrNull(line.number - 1) != line.text) return null
+
+        val spans = if (isOld) colors.old else colors.new
+
+        return spans.getOrNull(line.number - 1)
     }
 
     // null when the file can't be asked for

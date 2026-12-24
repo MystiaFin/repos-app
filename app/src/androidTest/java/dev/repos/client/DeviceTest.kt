@@ -104,8 +104,11 @@ class DeviceTest {
         }
 
         reset()
-        drag("repo-6", -4f, 900, 2f)
-        say("repo-6 pinned: ${order()}")
+
+        val loose = (5..14).map { "repo-$it" }.first { ui.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() }
+
+        drag(loose, -4f, 900, 2f)
+        say("$loose pinned: ${order()}")
     }
 
     @Test fun treeSitterRunsOnAPhone() {

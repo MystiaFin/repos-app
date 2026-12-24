@@ -1,6 +1,8 @@
 package dev.repos.client
 
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.text.selection.DisableSelection
 import android.content.Context
@@ -46,12 +48,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -324,7 +323,9 @@ fun Code(text: String, file: String = "") {
     val lines = remember(clean) { clean.split('\n') }
 
     // empty until the whole file has been read
-    val colors by produceState(emptyList<List<CodeSpan>>(), clean, file) { value = readColors(clean, file) }
+    var colors by remember(clean, file) { mutableStateOf(emptyList<List<CodeSpan>>()) }
+
+    LaunchedEffect(clean, file) { colors = readColors(clean, file) }
 
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(0.dp, 8.dp, 12.dp, 48.dp)) {
