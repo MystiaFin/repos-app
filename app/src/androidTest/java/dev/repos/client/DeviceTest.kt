@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -119,6 +120,11 @@ class DeviceTest {
                 app.home()
                 app.pins.names.clear()
                 app.pins.names += (1..4).map { "me/repo-$it" }
+
+                // the drag before can have moved the list
+                for (value in app.stack.last().kept.values) {
+                    if (value is LazyListState) value.requestScrollToItem(0)
+                }
             }
 
             SystemClock.sleep(700)
@@ -133,9 +139,12 @@ class DeviceTest {
 
         fun check(name: String, rows: Float, shake: Float, wanted: String) {
             reset()
-            drag(waitFor(name), rows * row, shake)
 
-            val line = "$name by $rows rows, shake $shake: ${order()}, wanted $wanted"
+            val place = waitFor(name)
+
+            drag(place, rows * row, shake)
+
+            val line = "$name by $rows rows, shake $shake: ${order()}, wanted $wanted, from ${place.top}-${place.bottom}"
 
             Log.i("DEVICE", line)
 
