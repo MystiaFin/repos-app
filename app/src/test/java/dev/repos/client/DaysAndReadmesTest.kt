@@ -137,7 +137,13 @@ class DaysAndReadmesTest {
         // the page still grows while its parts arrive, so a tap on a place could miss
         ui.onNodeWithContentDescription("Edit README").performSemanticsAction(SemanticsActions.OnClick)
 
-        ui.waitUntil("editor, after ${hub.calls.takeLast(4)}", 10_000) { app.stack.last().screen is Editor }
+        ui.waitUntil(10_000) {
+            // answers of the fake GitHub only arrive while the app gets time to run
+            ui.waitForIdle()
+
+            app.stack.last().screen is Editor
+        }
+
         assertEquals(Editor("me/panel", "main", "README.md", "abc", "# Panel"), app.stack.last().screen)
     }
 
