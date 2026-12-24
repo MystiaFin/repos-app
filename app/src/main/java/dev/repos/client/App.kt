@@ -1,5 +1,6 @@
 package dev.repos.client
 
+import java.io.File
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.os.Bundle
 import android.os.SystemClock
@@ -68,7 +69,7 @@ data object Home : Screen
 data class Repo(val name: String) : Screen
 data class Branches(val repo: String) : Screen
 /** Without a [ref] it is the main branch. [author] leaves only the commits of one person. */
-data class Commits(val repo: String, val ref: String, val path: String = "", val author: String = "") : Screen
+data class Commits(val repo: String, val ref: String, val path: String = "", val author: String = "", val day: String = "") : Screen
 data class Folder(val repo: String, val ref: String, val path: String) : Screen
 data class FileView(val repo: String, val ref: String, val path: String) : Screen
 data class Editor(val repo: String, val branch: String, val path: String?, val sha: String?, val text: String) : Screen
@@ -125,8 +126,12 @@ class Entry(val screen: Screen, val outside: Boolean = false) {
     private companion object { var ids = 0 }
 }
 
-class AppState(private val store: TokenStore, private val base: String = Api.PUBLIC, val web: WebSession, val pins: Pins = Pins(null)) {
+class AppState(private val store: TokenStore, private val base: String = Api.PUBLIC, val web: WebSession, val pins: Pins = Pins(null), val readmes: Readmes = Readmes(null)) {
     val scope: CoroutineScope = MainScope()
+
+    // for work that only makes sense when signed in
+    val github: Api get() = api ?: throw ApiError(401, "You are signed out.")
+
     val snackbar = SnackbarHostState()
     val stack = mutableStateListOf(Entry(Home))
     val repos = mutableStateMapOf<String, JSONObject>()
@@ -172,6 +177,7 @@ class AppState(private val store: TokenStore, private val base: String = Api.PUB
     fun signOut(message: String? = null) {
         store.clear()
         web.clear()
+        readmes.clear()
         // a sign-in that ran out keeps the pins for when the person is back
         if (message == null) pins.clear()
         picture = null
@@ -352,7 +358,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        app = AppState(KeystoreTokenStore(applicationContext), web = WebSession(KeystoreTokenStore(applicationContext, "web")), pins = Pins(getSharedPreferences("pins", MODE_PRIVATE)))
+        app = AppState(KeystoreTokenStore(applicationContext), web = WebSession(KeystoreTokenStore(applicationContext, "web")), pins = Pins(getSharedPreferences("pins", MODE_PRIVATE)), readmes = Readmes(File(cacheDir, "readmes")))
         val crashes = CrashLog(applicationContext)
         crashes.watch()
         setContent { Root(app, crashes) }

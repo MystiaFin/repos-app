@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -74,53 +72,18 @@ private fun markChanges(lines: List<DiffLine>) {
     }
 }
 
-private val Words = setOf(
-    "abstract", "and", "as", "async", "await", "break", "case", "catch", "class", "const", "continue", "crate", "data", "def", "default", "defer", "do", "elif", "else", "enum", "except", "export", "extends", "extern",
-    "false", "final", "finally", "fn", "for", "foreach", "from", "fun", "func", "function", "go", "if", "impl", "implements", "import", "in", "inherit", "interface", "internal", "is", "lambda", "let", "loop", "match", "mod",
-    "move", "mut", "namespace", "new", "nil", "None", "not", "null", "object", "or", "override", "package", "pass", "private", "protected", "pub", "public", "raise", "ref", "rec", "return", "sealed", "self", "Self", "static",
-    "struct", "super", "suspend", "switch", "then", "this", "throw", "trait", "true", "True", "False", "try", "type", "typeof", "undefined", "unsafe", "use", "using", "val", "var", "void", "when", "where", "while", "with", "yield",
-)
-private val HashComments = setOf("py", "sh", "bash", "zsh", "fish", "yml", "yaml", "toml", "nix", "rb", "pl", "conf", "ini", "dockerfile", "makefile", "r", "ex", "exs")
-private val DashComments = setOf("sql", "lua", "hs", "elm")
-private val Plain = setOf("md", "markdown", "txt", "rst", "lock", "csv", "log", "")
-private const val STRINGS = "\"(?:[^\"\\\\]|\\\\.)*\"?|'(?:[^'\\\\]|\\\\.)*'|`[^`]*`"
-private const val REST = "|\\b\\d[\\w.]*\\b|[A-Za-z_]\\w*"
-private val SlashCode = Regex("//.*|/\\*.*?(?:\\*/|$)|^\\s*\\*(?: .*|/)?$|$STRINGS$REST")
-private val HashCode = Regex("#.*|$STRINGS$REST")
-private val DashCode = Regex("--.*|$STRINGS$REST")
-
-/** Colors code one line at a time. It knows words, texts, numbers and comments, which is enough to read by and works for every language. */
-fun paint(line: String, file: String, scheme: ColorScheme): AnnotatedString {
-    val kind = file.substringAfterLast('/').substringAfterLast('.').lowercase()
-    if (kind in Plain || line.length > 1000) return AnnotatedString(line)
-    val rule = when (kind) { in HashComments -> HashCode; in DashComments -> DashCode; else -> SlashCode }
-    return buildAnnotatedString {
-        append(line)
-        for (part in rule.findAll(line)) {
-            val text = part.value
-            val color = when {
-                text[0] == '"' || text[0] == '\'' || text[0] == '`' -> scheme.tertiary
-                text[0].isDigit() -> scheme.secondary
-                text[0].isLetter() || text[0] == '_' -> if (text in Words) scheme.primary else if (text[0].isUpperCase()) scheme.secondary else continue
-                else -> scheme.outline
-            }
-            addStyle(SpanStyle(color), part.range.first, part.range.last + 1)
-        }
-    }
-}
-
-/** A line of a change. Long ones wrap, because scrolling sideways while reading down is what makes this tiring on a phone. */
+/** A line of a change. [spans] is null until its real colors are known. Long ones wrap, because scrolling sideways while reading down is what makes this tiring on a phone. */
 @Composable
-fun DiffRow(line: DiffLine, file: String, picked: Boolean = false, onClick: (() -> Unit)? = null) {
+fun DiffRow(line: DiffLine, file: String, spans: List<CodeSpan>? = null, picked: Boolean = false, onClick: (() -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     if (line.kind == '@') {
         Text(line.text.ifEmpty { "⋯" }, Modifier.fillMaxWidth().background(scheme.surfaceContainerHigh).padding(12.dp, 6.dp), scheme.onSurfaceVariant, style = CodeStyle, maxLines = 1)
         return
     }
     val mark = when (line.kind) { '+' -> Added; '-' -> Removed; else -> null }
-    val text = remember(line, scheme) {
+    val text = remember(line, spans, scheme) {
         buildAnnotatedString {
-            append(paint(line.text, file, scheme))
+            append(colorLine(line.text, spans ?: guessColors(line.text, file).first(), scheme))
             val range = line.changed
             if (mark != null && range != null && !range.isEmpty()) addStyle(SpanStyle(background = mark.copy(alpha = .38f)), range.first, range.last + 1)
         }

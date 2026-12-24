@@ -222,6 +222,8 @@ private fun changes(file: JSONObject) = "+${file.optInt("additions")} −${file.
 private fun FilePage(app: AppState, screen: PullFiles, file: JSONObject, state: ReviewState?, pick: Pick?, reload: () -> Unit, choose: (Pick?) -> Unit) {
     val name = file.text("filename")
     val lines = remember(file) { readPatch(file.str("patch").orEmpty()) }
+    val colors = keep("colors") { DiffColors(app, screen.repo) }
+    LaunchedEffect(file) { colors.load(file, lines) }
     val threads = state?.threads.orEmpty().filter { it.str("path") == name }
     val here = threads.filter { !it.optBoolean("isOutdated") }.groupBy { it.str("diffSide") to it.optInt("line") }
     val known = lines.map { it.side to it.number }.toSet()
@@ -242,7 +244,7 @@ private fun FilePage(app: AppState, screen: PullFiles, file: JSONObject, state: 
         }
         itemsIndexed(lines) { i, line ->
             val picked = pick != null && i in pick.first..pick.last
-            DiffRow(line, name, picked, if (state == null || line.kind == '@') null else ({
+            DiffRow(line, name, colors.of(name, line), picked, if (state == null || line.kind == '@') null else ({
                 val old = pick
                 choose(
                     when {

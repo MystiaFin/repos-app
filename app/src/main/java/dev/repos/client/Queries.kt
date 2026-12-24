@@ -29,8 +29,15 @@ object Queries {
     const val USER = "query(\$login: String!) { user(login: \$login) { status { message } starredRepositories { totalCount } $PINNED } }"
 
     const val CONTRIBUTIONS = "query(\$login: String!, \$from: DateTime, \$to: DateTime) { user(login: \$login) { contributionsCollection(from: \$from, to: \$to) { contributionYears " +
-        "totalPullRequestContributions totalIssueContributions totalPullRequestReviewContributions contributionCalendar { totalContributions weeks { contributionDays { weekday contributionLevel } } } " +
+        "totalPullRequestContributions totalIssueContributions totalPullRequestReviewContributions contributionCalendar { totalContributions weeks { contributionDays { date weekday contributionCount contributionLevel } } } " +
         "commitContributionsByRepository(maxRepositories: 50) { repository { full_name: nameWithOwner owner { $PERSON } } contributions { totalCount } } } } }"
+
+    // everything someone did on one day
+    const val DAY = "query(\$login: String!, \$from: DateTime, \$to: DateTime) { user(login: \$login) { contributionsCollection(from: \$from, to: \$to) { restrictedContributionsCount " +
+        "commitContributionsByRepository(maxRepositories: 50) { repository { full_name: nameWithOwner owner { $PERSON } } contributions { totalCount } } " +
+        "pullRequestContributions(first: 20) { nodes { pullRequest { number title repository { full_name: nameWithOwner } } } } " +
+        "issueContributions(first: 20) { nodes { issue { number title repository { full_name: nameWithOwner } } } } " +
+        "pullRequestReviewContributions(first: 20) { nodes { pullRequest { number title repository { full_name: nameWithOwner } } } } } } }"
 
     const val LANGUAGES = "query(\$owner: String!, \$name: String!) { repository(owner: \$owner, name: \$name) { languages(first: 20, orderBy: {field: SIZE, direction: DESC}) { totalSize edges { size node { name color } } } } }"
 

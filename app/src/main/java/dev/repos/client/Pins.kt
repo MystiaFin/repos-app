@@ -91,11 +91,35 @@ fun PinnedList(repos: List<JSONObject>, state: LazyListState, header: @Composabl
         val above = if (line != null) middle < line.offset + line.size / 2 else seen.any { info -> pinnedNow.any { "repo:$it" == info.key } }
         val others = pinnedNow - name
         val before = names.size
-        app.pins.move(name, if (!above) null else others.count { other ->
-            val row = seen.firstOrNull { it.key == "repo:$other" }
-            // a pinned row that is not on the screen can only have been scrolled away at the top
-            if (row != null) row.offset + row.size / 2 < middle else pinnedNow.indexOf(other) < pinnedNow.size && (seen.firstOrNull()?.index ?: 0) > 1
-        })
+
+        if (!above) {
+            app.pins.move(name, null)
+        } else {
+            // -1 when it is not pinned yet
+            val current = pinnedNow.indexOf(name)
+
+            val place = others.count { other ->
+                val row = seen.firstOrNull { it.key == "repo:$other" }
+
+                // a pinned row that is not on the screen can only have been scrolled away at the top
+                if (row == null) return@count (seen.firstOrNull()?.index ?: 0) > 1
+
+                val otherMiddle = row.offset + row.size / 2
+
+                /*
+                 * the edge that leads the way decides, so half a row is far enough. measuring both
+                 * from the middle would need a whole one
+                 */
+                when {
+                    current < 0 -> otherMiddle < middle
+                    pinnedNow.indexOf(other) > current -> otherMiddle < top + height
+                    else -> otherMiddle < top
+                }
+            }
+
+            app.pins.move(name, place)
+        }
+
         if (names.size != before) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 

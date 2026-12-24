@@ -1,5 +1,19 @@
 package dev.repos.client
 
+import java.time.format.FormatStyle
+import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import java.time.ZoneOffset
 import java.time.Instant
 import androidx.compose.runtime.remember
@@ -165,6 +179,9 @@ fun Activity(login: String) {
     val app = LocalApp.current
     var span by keep("span") { mutableStateOf(Spans[0].first) }
     var all by keep("allRepos") { mutableStateOf(false) }
+
+    // the picked square as 2026-12-24, empty when none is
+    var day by keep("day") { mutableStateOf("") }
     val load = keep("activity$span") {
         Load(app) {
             val months = Spans.firstOrNull { it.first == span }?.second
@@ -181,21 +198,26 @@ fun Activity(login: String) {
     val done = load.value ?: shown
     val repos = done?.list("commitContributionsByRepository").orEmpty().sortedByDescending { it.need("contributions").optInt("totalCount") }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Surface(Modifier.fillMaxWidth(), if (repos.isEmpty()) RoundedCornerShape(20.dp) else RoundedCornerShape(20.dp, 20.dp, 4.dp, 4.dp), scheme.surfaceBright) {
+        Surface(Modifier.fillMaxWidth(), if (repos.isEmpty() && day.isEmpty()) RoundedCornerShape(20.dp) else RoundedCornerShape(20.dp, 20.dp, 4.dp, 4.dp), scheme.surfaceBright) {
             Column(Modifier.padding(16.dp, 8.dp, 16.dp, 16.dp), Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     Text(done?.at("contributionCalendar")?.let { count(it.optInt("totalContributions"), "contribution") } ?: "Contributions", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     val years = done?.optJSONArray("contributionYears")?.let { y -> (0 until y.length()).map { "${y.optInt(it)}" } }.orEmpty()
-                    Picker(span, Spans.map { it.first } + years) { span = it; all = false }
+                    Picker(span, Spans.map { it.first } + years) { span = it; all = false; day = "" }
                 }
-                done?.at("contributionCalendar")?.let { Squares(it) }
+                done?.at("contributionCalendar")?.let { calendar -> Squares(calendar, day) { day = if (it == day) "" else it } }
                 val other = listOfNotNull(
                     done?.optInt("totalPullRequestContributions")?.takeIf { it > 0 }?.let { count(it, "pull request") }, done?.optInt("totalPullRequestReviewContributions")?.takeIf { it > 0 }?.let { count(it, "review") },
                     done?.optInt("totalIssueContributions")?.takeIf { it > 0 }?.let { count(it, "issue") },
                 )
-                if (other.isNotEmpty()) Small("Also " + other.joinToString(" · "))
+                if (day.isNotEmpty()) DayTitle(day, done) { day = "" }
+                else if (other.isNotEmpty()) Small("Also " + other.joinToString(" · "))
                 load.error?.let { Message(it, load::reload) }
             }
+        }
+        if (day.isNotEmpty()) {
+            key(day) { DayRows(login, day) }
+            return@Column
         }
         val rows = if (all) repos else repos.take(5)
         val total = rows.size + 1 + if (repos.size > rows.size) 1 else 0
@@ -218,13 +240,98 @@ private fun Picker(value: String, options: List<String>, set: (String) -> Unit) 
     }
 }
 
+@Composable
+private fun DayTitle(day: String, activity: JSONObject?, close: () -> Unit) {
+    val days = activity?.at("contributionCalendar")?.list("weeks").orEmpty().flatMap { it.list("contributionDays") }
+    val total = days.firstOrNull { it.text("date") == day }?.optInt("contributionCount") ?: 0
+    val name = LocalDate.parse(day).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
+            Small(if (total == 0) "Nothing on this day" else count(total, "contribution"))
+        }
+
+        IconButton(close) { Icon(Icons.Rounded.Close, "Show everything again") }
+    }
+}
+
+// what someone did on one day, and where. every row opens it
+@Composable
+private fun DayRows(login: String, day: String) {
+    val app = LocalApp.current
+    val load = keep("day$day") {
+        Load(app) {
+            app.github.graph(Queries.DAY, "login" to login, "from" to "${day}T00:00:00Z", "to" to "${day}T23:59:59Z")
+                .need("user").need("contributionsCollection")
+        }
+    }
+
+    load.error?.let { Message(it, load::reload) }
+
+    val done = load.value
+
+    if (done == null) {
+        if (load.error == null) Spinner()
+
+        return
+    }
+
+    val rows = mutableListOf<@Composable (Pos) -> Unit>()
+
+    for (entry in done.list("commitContributionsByRepository")) {
+        val repo = entry.need("repository")
+        val name = repo.text("full_name")
+        val commits = count(entry.need("contributions").optInt("totalCount"), "commit")
+
+        rows += { pos ->
+            Item(name, commits, pos = pos, face = Face(repo.at("owner"))) { app.open(Commits(name, "", author = login, day = day)) }
+        }
+    }
+
+    fun add(key: String, inside: String, what: String, icon: ImageVector) {
+        for (node in done.need(key).list("nodes")) {
+            val post = node.need(inside)
+            val repo = post.need("repository").text("full_name")
+            val number = post.optInt("number")
+
+            rows += { pos ->
+                Item(post.text("title"), "$what $repo#$number", icon, pos) { app.open(IssueView(repo, number, inside == "pullRequest")) }
+            }
+        }
+    }
+
+    add("pullRequestContributions", "pullRequest", "Opened", PullIcon)
+    add("pullRequestReviewContributions", "pullRequest", "Reviewed", EyeIcon)
+    add("issueContributions", "issue", "Opened", DotIcon)
+
+    // GitHub only says how many these are
+    val hidden = done.optInt("restrictedContributionsCount")
+
+    if (hidden > 0) rows += { pos -> Item("$hidden more in private repos", pos = pos) }
+
+    // the card with the squares is the first of this group
+    rows.forEachIndexed { index, row -> row(Pos(index + 1, rows.size + 1)) }
+}
+
 /** The small squares, one column for each week. It starts scrolled to the newest one. */
 @Composable
-private fun Squares(calendar: JSONObject) {
+private fun Squares(calendar: JSONObject, picked: String, pick: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val choose by rememberUpdatedState(pick)
     val weeks = calendar.list("weeks").map { it.list("contributionDays") }
     Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE))) {
-        Canvas(Modifier.size((weeks.size * 13).dp, (7 * 13).dp)) {
+        Canvas(
+            Modifier.size((weeks.size * 13).dp, (7 * 13).dp).pointerInput(calendar) {
+                detectTapGestures { place ->
+                    val step = 13.dp.toPx()
+                    val week = weeks.getOrNull((place.x / step).toInt())
+                    // the first and the last week can be shorter
+                    val day = week?.firstOrNull { it.optInt("weekday") == (place.y / step).toInt() }
+                    if (day != null) choose(day.text("date"))
+                }
+            }.semantics { contentDescription = "Contributions by day" },
+        ) {
             val step = 13.dp.toPx()
             val side = 10.dp.toPx()
             weeks.forEachIndexed { x, days ->
@@ -237,6 +344,10 @@ private fun Squares(calendar: JSONObject) {
                         else -> scheme.surfaceContainerHighest
                     }
                     drawRoundRect(color, Offset(x * step, day.optInt("weekday") * step), Size(side, side), CornerRadius(3.dp.toPx()))
+                    if (picked.isNotEmpty() && day.text("date") == picked) {
+                        val corner = Offset(x * step, day.optInt("weekday") * step)
+                        drawRoundRect(scheme.onSurface, corner, Size(side, side), CornerRadius(3.dp.toPx()), Stroke(2.dp.toPx()))
+                    }
                 }
             }
         }

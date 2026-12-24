@@ -1,5 +1,6 @@
 package dev.repos.client
 
+import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.text.selection.DisableSelection
 import android.content.Context
@@ -318,14 +319,21 @@ val CodeStyle = TextStyle(fontFamily = Mono, fontSize = 12.sp, lineHeight = 18.s
 @Composable
 fun Code(text: String, file: String = "") {
     val scheme = MaterialTheme.colorScheme
-    val lines = remember(text) { text.lines() }
+    // tree-sitter ends lines only at \n, and numbers them the same way
+    val clean = remember(text) { text.replace("\r\n", "\n") }
+    val lines = remember(clean) { clean.split('\n') }
+
+    // empty until the whole file has been read
+    val colors by produceState(emptyList<List<CodeSpan>>(), clean, file) { value = readColors(clean, file) }
+
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(0.dp, 8.dp, 12.dp, 48.dp)) {
             itemsIndexed(lines) { i, line ->
                 Row {
                     // copied code must not have the numbers in it
                     DisableSelection { Text("${i + 1}", Modifier.width(44.dp).padding(end = 10.dp), MaterialTheme.colorScheme.outline, style = CodeStyle, textAlign = TextAlign.End) }
-                    Text(remember(line, scheme) { paint(line, file, scheme) }, Modifier.weight(1f), scheme.onSurface, style = CodeStyle)
+                    val spans = colors.getOrNull(i)
+                    Text(remember(line, spans, scheme) { colorLine(line, spans ?: guessColors(line, file).first(), scheme) }, Modifier.weight(1f), scheme.onSurface, style = CodeStyle)
                 }
             }
         }

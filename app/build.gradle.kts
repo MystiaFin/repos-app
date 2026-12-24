@@ -19,6 +19,7 @@ android {
         targetSdk = 36
         versionCode = 10
         versionName = "1.7"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         create("release") {
@@ -59,6 +60,27 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jsoup:jsoup:1.24.1")
+    implementation("io.github.mataku:compose-syntax-highlight-core:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-rust:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-kotlin:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-typescript:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-javascript:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-python:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-go:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-java:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-html:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-css:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-json:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-yaml:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-toml:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-bash:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-xml:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-ruby:0.13.0")
+    implementation("io.github.mataku:compose-syntax-highlight-swift:0.13.0")
+    androidTestImplementation(bom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
     testImplementation(bom)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")

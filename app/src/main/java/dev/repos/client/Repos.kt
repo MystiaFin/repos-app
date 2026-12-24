@@ -1,5 +1,8 @@
 package dev.repos.client
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import android.util.Base64
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -121,9 +124,18 @@ fun RepoScreen(screen: Repo) {
     val watch = keep("watch") { Load(app) { app.api!!.exists("$address/subscription") } }
     val languages = keep("languages") { Load(app) { shares(app.api!!.graphRepo(Queries.LANGUAGES, screen.name).need("languages")) } }
     val readme = keep("readme") {
-        Load(app) {
-            try { app.api!!.get("$address/readme", Api.HTML).text } catch (e: ApiError) { if (e.code == 404) "" else throw e }
+        val fresh = Load(app) {
+            val html = try { app.github.get("$address/readme", Api.HTML).text } catch (e: ApiError) { if (e.code == 404) "" else throw e }
+
+            app.readmes.save(screen.name, html)
+
+            html
         }
+
+        // the one from the last visit is there at once, and is replaced when it has changed
+        fresh.value = app.readmes.load(screen.name)
+
+        fresh
     }
     val download = rememberDownload()
     Page(screen.name.substringAfter('/'), screen.name.substringBefore('/'), actions = {
@@ -211,12 +223,27 @@ fun RepoScreen(screen: Repo) {
                     if (repo.at("permissions")?.optBoolean("admin") == true) ({ Item("Settings", icon = Icons.Rounded.Settings, pos = it) { app.open(RepoOptions(screen.name)) } }) else null,
                 )
                 // Pictures in it are read from the main branch, whose name is only certain once the full answer is here.
-                if (load.value != null) readme.value?.takeIf { it.isNotEmpty() }?.let {
-                    Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceBright) { HtmlView(it, screen.name, branch) }
+                if (load.value != null || repo.has("default_branch")) readme.value?.takeIf { it.isNotEmpty() }?.let {
+                    Surface(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceBright) {
+                        Box {
+                            HtmlView(it, screen.name, branch)
+                            if (repo.need("permissions").optBoolean("push") && !repo.optBoolean("archived")) {
+                                IconButton({ editReadme(app, screen.name, branch) }, Modifier.align(Alignment.TopEnd).padding(4.dp)) { Icon(Icons.Rounded.Edit, "Edit README", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+// the page only has the README as HTML, so its text is asked for when it is needed
+private fun editReadme(app: AppState, repo: String, branch: String) = app.act {
+    val file = app.github.get(path("/repos/", repo) + "/readme").obj
+    val text = decode(Base64.decode(file.text("content"), Base64.DEFAULT)) ?: throw ApiError(0, "This README is not a text file.")
+
+    app.open(Editor(repo, branch, file.text("path"), file.text("sha"), text))
 }
 
 @Composable
