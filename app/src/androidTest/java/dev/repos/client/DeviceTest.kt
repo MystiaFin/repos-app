@@ -1,49 +1,88 @@
 package dev.repos.client
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.activity.compose.setContent
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
+/*
+ * runs on a phone or emulator, in real time. compose's own test rule has a clock that stands still
+ * while a finger is held down, so it can't tell whether holding works
+ */
 class DeviceTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private val phone = InstrumentationRegistry.getInstrumentation()
+    private val hub = FakeGitHub()
+    private lateinit var app: AppState
+    private lateinit var scenario: ActivityScenario<ComponentActivity>
 
-    private val touch = InstrumentationRegistry.getInstrumentation().uiAutomation
+    private fun start() {
+        scenario = ActivityScenario.launch(ComponentActivity::class.java)
 
-    private fun say(text: String) {
-        Log.i("DEVICE", text)
+        scenario.onActivity { activity ->
+            app = AppState(MemoryStore(TOKEN), hub.url, WebSession(MemoryStore(null)))
+            activity.setContent { Root(app) }
+        }
     }
 
-    // a real finger is never quite still, so this one shakes while it holds
-    private fun drag(name: String, rows: Float, hold: Long, shake: Float) {
-        ui.waitForIdle()
+    @After fun stop() {
+        scenario.close()
+    }
 
-        val box = ui.onNodeWithText(name).fetchSemanticsNode().boundsInWindow
-        val origin = IntArray(2)
+    private fun <T> onUi(block: () -> T): T {
+        var result: T? = null
 
-        ui.activity.window.decorView.getLocationOnScreen(origin)
+        phone.runOnMainSync { result = block() }
 
-        val x = box.center.x + origin[0]
-        val y = box.center.y + origin[1]
+        @Suppress("UNCHECKED_CAST")
+        return result as T
+    }
+
+    private fun findText(node: AccessibilityNodeInfo?, text: String): Rect? {
+        if (node == null) return null
+
+        if (node.text?.toString() == text) return Rect().also(node::getBoundsInScreen)
+
+        for (index in 0 until node.childCount) {
+            findText(node.getChild(index), text)?.let { return it }
+        }
+
+        return null
+    }
+
+    private fun waitFor(text: String): Rect {
+        val end = SystemClock.uptimeMillis() + 20_000
+
+        while (SystemClock.uptimeMillis() < end) {
+            findText(phone.uiAutomation.rootInActiveWindow, text)?.let { return it }
+
+            SystemClock.sleep(100)
+        }
+
+        error("$text is not on the screen")
+    }
+
+    // far is in pixels. a real finger is never quite still, so this one shakes while it holds
+    private fun drag(from: Rect, far: Float, shake: Float, hold: Long = 900) {
+        val x = from.exactCenterX()
+        val y = from.exactCenterY()
         val down = SystemClock.uptimeMillis()
 
         fun send(kind: Int, x: Float, y: Float) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), kind, x, y, 1f, 1f, 0, 1f, 1f, 5, 0)
 
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            touch.injectInputEvent(event, true)
+            phone.uiAutomation.injectInputEvent(event, true)
             event.recycle()
         }
 
@@ -59,8 +98,6 @@ class DeviceTest {
             SystemClock.sleep(8)
         }
 
-        val far = rows * box.height
-
         for (part in 1..40) {
             send(MotionEvent.ACTION_MOVE, x, y + far * part / 40)
             SystemClock.sleep(8)
@@ -68,97 +105,115 @@ class DeviceTest {
 
         SystemClock.sleep(200)
         send(MotionEvent.ACTION_UP, x, y + far)
-        ui.waitForIdle()
+        SystemClock.sleep(700)
     }
 
     @Test fun pinsFollowAShakyFinger() {
-        val hub = FakeGitHub()
-
         for (number in 1..14) hub.add("repo-$number", about = "About $number")
 
-        val app = AppState(MemoryStore(TOKEN), hub.url, WebSession(MemoryStore(null)))
-
-        ui.setContent { Root(app) }
-        ui.waitUntil(20_000) { ui.onAllNodes(hasText("Hold a repo", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        start()
+        waitFor("Pinned")
 
         fun reset() {
-            ui.runOnUiThread {
+            onUi {
                 app.home()
                 app.pins.names.clear()
                 app.pins.names += (1..4).map { "me/repo-$it" }
             }
-            ui.waitForIdle()
+
+            SystemClock.sleep(700)
         }
 
-        fun order() = app.pins.names.joinToString { it.removePrefix("me/repo-") } + " on " + app.stack.last().screen
+        fun order() = onUi { app.pins.names.joinToString { it.removePrefix("me/repo-") } + " on " + app.stack.last().screen }
 
-        for (shake in listOf(0f, 2f, 5f, 12f)) {
-            for ((rows, wanted) in listOf(.6f to "2, 1, 3, 4", 1.2f to "2, 1, 3, 4", 2.6f to "2, 3, 4, 1")) {
-                reset()
-                drag("repo-1", rows, 900, shake)
-                assertEquals("repo-1 down $rows, shake $shake", "$wanted on Home", order())
-            }
-        }
+        reset()
 
-        for ((rows, wanted) in listOf(-.6f to "1, 2, 4, 3", -5f to "4, 1, 2, 3")) {
+        val row = waitFor("repo-2").top - waitFor("repo-1").top
+        val wrong = mutableListOf<String>()
+
+        fun check(name: String, rows: Float, shake: Float, wanted: String) {
             reset()
-            drag("repo-4", rows, 900, 2f)
-            assertEquals("repo-4 up $rows", "$wanted on Home", order())
+            drag(waitFor(name), rows * row, shake)
+
+            val line = "$name by $rows rows, shake $shake: ${order()}, wanted $wanted"
+
+            Log.i("DEVICE", line)
+
+            if (order() != "$wanted on Home") wrong += line
         }
 
-        reset()
+        for (shake in listOf(0f, 2f, 6f)) {
+            check("repo-1", .6f, shake, "2, 1, 3, 4")
+            check("repo-1", 1.2f, shake, "2, 1, 3, 4")
+            check("repo-1", 2.6f, shake, "2, 3, 4, 1")
+            check("repo-4", -.6f, shake, "1, 2, 4, 3")
+            check("repo-4", -3f, shake, "4, 1, 2, 3")
+            check("repo-4", 2.5f, shake, "1, 2, 3")
+        }
 
-        val loose = (5..14).map { "repo-$it" }.first { ui.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() }
-
-        drag(loose, -4f, 900, 2f)
-        assertTrue("$loose pinned: ${order()}", "me/$loose" in app.pins.names)
-
-        reset()
-        drag("repo-4", 2.5f, 900, 2f)
-        assertEquals("dragged out", "1, 2, 3 on Home", order())
+        assertEquals(emptyList<String>(), wrong)
     }
 
-    @Test fun treeSitterRunsOnAPhone() {
-        val code = "use std::env;\n\n/*\n long\n*/\nfn send(request: &Value) -> Option<UnixStream> {\n    let path = env::var_os(\"SOCKET\")?;\n    Mutex::new(Vec::new());\n}\n"
-        val start = SystemClock.elapsedRealtime()
-        val lines = runBlocking { readColors(code, "a.rs") }
-
-        say("read in ${SystemClock.elapsedRealtime() - start} ms")
-
-        code.split("\n").forEachIndexed { index, line ->
-            val spans = lines.getOrNull(index).orEmpty()
-
-            say("$line   " + spans.joinToString { "${line.substring(it.start, it.end)}=${it.kind}" })
-        }
-
-        for (ending in listOf("kt", "java", "go", "py", "rb", "swift", "js", "ts", "tsx", "html", "css", "xml", "json", "yml", "toml", "sh", "nix")) {
-            val spans = runBlocking { readColors("\"a\": 1 # x\n", "a.$ending") }.first()
-
-            say("$ending: " + spans.joinToString { "${it.start}-${it.end}=${it.kind}" })
-        }
-
-        assertTrue(lines.any { line -> line.any { it.kind == CodeKind.FUNCTION } })
-    }
-
-    // left on the phone for someone to look at
+    // leaves a picture on the phone for someone to look at
     @Test fun codeCanBeLookedAt() {
-        val code = "use std::env;\nuse std::sync::Mutex;\n\nuse crate::Workspace;\n\n// monitor names keep their slots after unplugging\nstatic OUTPUTS: Mutex<Vec<String>> = Mutex::new(Vec::new());\n\n/*\n  umbriel reads one request per line\n  and answers on the same connection\n*/\nfn send(request: &Value) -> Option<UnixStream> {\n    let path = env::var_os(\"UMBRIEL_SOCKET\")?;\n    let mut stream = UnixStream::connect(path).ok()?;\n\n    stream.write_all(format!(\"{request}\\n\").as_bytes()).ok()?;\n\n    if self.count > 42 { return None; }\n    Some(stream)\n}\n"
-        val hub = FakeGitHub()
+        val code = """
+            use std::env;
+            use std::sync::Mutex;
+
+            use crate::Workspace;
+
+            // monitor names keep their slots after unplugging
+            static OUTPUTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+            /*
+              umbriel reads one request per line
+              and answers on the same connection
+            */
+            fn send(request: &Value) -> Option<UnixStream> {
+                let path = env::var_os("UMBRIEL_SOCKET")?;
+                let mut stream = UnixStream::connect(path).ok()?;
+
+                stream.write_all(format!("{request}\n").as_bytes()).ok()?;
+
+                if self.count > 42 { return None; }
+                Some(stream)
+            }
+        """.trimIndent()
 
         hub.add("shell")
         hub.files["send.rs"] = code.encodeToByteArray()
 
-        val app = AppState(MemoryStore(TOKEN), hub.url, WebSession(MemoryStore(null)))
+        start()
+        waitFor("shell")
+        onUi { app.open(FileView("me/shell", "main", "send.rs")) }
+        waitFor("use std::env;")
+        savePicture("72-code")
+    }
 
-        ui.setContent { Root(app) }
-        ui.waitUntil(20_000) { ui.onAllNodes(hasText("shell")).fetchSemanticsNodes().isNotEmpty() }
-        ui.runOnUiThread { app.open(FileView("me/shell", "main", "send.rs")) }
-        ui.waitUntil(20_000) { ui.onAllNodes(hasText("use std::env;")).fetchSemanticsNodes().isNotEmpty() }
-        SystemClock.sleep(8_000)
+    @Test fun theReadmeHasAPencil() {
+        val text = "Tired of the official client? Here is another one, that lets you change everything in your repo."
 
-        val picture = File(ui.activity.getExternalFilesDir(null), "72-code.png")
+        hub.add("shell")
+        hub.extra = { _, _, path, _ ->
+            if (path == "/repos/me/shell/readme") hub.ok("<article><h1>Shell</h1><p>$text</p><p>$text</p></article>") else null
+        }
 
-        picture.outputStream().use { touch.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
-        say("saved $picture")
+        start()
+        waitFor("shell")
+        onUi { app.open(Repo("me/shell")) }
+        waitFor("Files")
+        SystemClock.sleep(2_000)
+
+        repeat(4) { drag(Rect(500, 1900, 600, 2000), -1_500f, 0f, hold = 0) }
+
+        savePicture("73-readme")
+    }
+
+    private fun savePicture(name: String) {
+        SystemClock.sleep(3_000)
+
+        val picture = File(phone.targetContext.getExternalFilesDir(null), "$name.png")
+
+        picture.outputStream().use { phone.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

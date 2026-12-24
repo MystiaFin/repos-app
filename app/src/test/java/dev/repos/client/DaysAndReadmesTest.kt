@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -130,9 +132,10 @@ class DaysAndReadmesTest {
         ui.runOnUiThread { app.open(Repo("me/panel")) }
         ui.waitUntilAtLeastOneExists(hasContentDescription("Edit README"), 10_000)
 
-        ui.onNodeWithContentDescription("Edit README").performScrollTo()
-        captureScreenRoboImage("/tmp/shots/71-readme.png")
-        ui.onNodeWithContentDescription("Edit README").performClick()
+        ui.waitForIdle()
+
+        // the page still grows while its parts arrive, so a tap on a place could miss
+        ui.onNodeWithContentDescription("Edit README").performSemanticsAction(SemanticsActions.OnClick)
 
         ui.waitUntil(10_000) { app.stack.last().screen is Editor }
         assertEquals(Editor("me/panel", "main", "README.md", "abc", "# Panel"), app.stack.last().screen)
