@@ -17,8 +17,8 @@ android {
         applicationId = "dev.repos.client"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.7"
+        versionCode = 11
+        versionName = "1.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -32,6 +32,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            // the parsers are built for every kind of chip, and phones since android 10 nearly all have this one
+            ndk { abiFilters += "arm64-v8a" }
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
@@ -49,6 +51,8 @@ android {
             it.maxParallelForks = 2
         }
     }
+    // packs the parsers, which makes the download much smaller
+    packaging { jniLibs.useLegacyPackaging = true }
     dependenciesInfo { includeInApk = false }
 }
 

@@ -1,5 +1,6 @@
 package dev.repos.client
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -10,9 +11,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 class DeviceTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
@@ -90,17 +93,17 @@ class DeviceTest {
         fun order() = app.pins.names.joinToString { it.removePrefix("me/repo-") } + " on " + app.stack.last().screen
 
         for (shake in listOf(0f, 2f, 5f, 12f)) {
-            for (rows in listOf(.6f, 1.2f, 2.5f)) {
+            for ((rows, wanted) in listOf(.6f to "2, 1, 3, 4", 1.2f to "2, 1, 3, 4", 2.6f to "2, 3, 4, 1")) {
                 reset()
                 drag("repo-1", rows, 900, shake)
-                say("repo-1 down $rows, shake $shake: ${order()}")
+                assertEquals("repo-1 down $rows, shake $shake", "$wanted on Home", order())
             }
         }
 
-        for (rows in listOf(-.6f, -1.2f, -5f)) {
+        for ((rows, wanted) in listOf(-.6f to "1, 2, 4, 3", -5f to "4, 1, 2, 3")) {
             reset()
             drag("repo-4", rows, 900, 2f)
-            say("repo-4 up $rows: ${order()}")
+            assertEquals("repo-4 up $rows", "$wanted on Home", order())
         }
 
         reset()
@@ -108,7 +111,11 @@ class DeviceTest {
         val loose = (5..14).map { "repo-$it" }.first { ui.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() }
 
         drag(loose, -4f, 900, 2f)
-        say("$loose pinned: ${order()}")
+        assertTrue("$loose pinned: ${order()}", "me/$loose" in app.pins.names)
+
+        reset()
+        drag("repo-4", 2.5f, 900, 2f)
+        assertEquals("dragged out", "1, 2, 3 on Home", order())
     }
 
     @Test fun treeSitterRunsOnAPhone() {
@@ -131,5 +138,27 @@ class DeviceTest {
         }
 
         assertTrue(lines.any { line -> line.any { it.kind == CodeKind.FUNCTION } })
+    }
+
+    // left on the phone for someone to look at
+    @Test fun codeCanBeLookedAt() {
+        val code = "use std::env;\nuse std::sync::Mutex;\n\nuse crate::Workspace;\n\n// monitor names keep their slots after unplugging\nstatic OUTPUTS: Mutex<Vec<String>> = Mutex::new(Vec::new());\n\n/*\n  umbriel reads one request per line\n  and answers on the same connection\n*/\nfn send(request: &Value) -> Option<UnixStream> {\n    let path = env::var_os(\"UMBRIEL_SOCKET\")?;\n    let mut stream = UnixStream::connect(path).ok()?;\n\n    stream.write_all(format!(\"{request}\\n\").as_bytes()).ok()?;\n\n    if self.count > 42 { return None; }\n    Some(stream)\n}\n"
+        val hub = FakeGitHub()
+
+        hub.add("shell")
+        hub.files["send.rs"] = code.encodeToByteArray()
+
+        val app = AppState(MemoryStore(TOKEN), hub.url, WebSession(MemoryStore(null)))
+
+        ui.setContent { Root(app) }
+        ui.waitUntil(20_000) { ui.onAllNodes(hasText("shell")).fetchSemanticsNodes().isNotEmpty() }
+        ui.runOnUiThread { app.open(FileView("me/shell", "main", "send.rs")) }
+        ui.waitUntil(20_000) { ui.onAllNodes(hasText("use std::env;")).fetchSemanticsNodes().isNotEmpty() }
+        SystemClock.sleep(2_000)
+
+        val picture = File(ui.activity.getExternalFilesDir(null), "72-code.png")
+
+        picture.outputStream().use { touch.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        say("saved $picture")
     }
 }
